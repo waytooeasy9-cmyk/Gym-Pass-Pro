@@ -6,16 +6,16 @@ export default function CustomerPass() {
   const today = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date());
 
   return (
-    <div className="min-h-screen bg-[#060505] text-white flex flex-col relative overflow-hidden font-sans">
+    <div className="min-h-screen bg-background text-foreground flex flex-col relative overflow-hidden font-sans">
       {/* Background decorations - similar to the purple gears but in MoveFitness aesthetic */}
-      <div className="absolute top-[20%] left-[-15%] w-[50%] aspect-square rounded-full border-[15px] border-primary/20 border-dashed opacity-30 pointer-events-none animate-[spin_60s_linear_infinite]"></div>
-      <div className="absolute top-[60%] right-[-15%] w-[40%] aspect-square rounded-full border-[15px] border-primary/20 border-dashed opacity-30 pointer-events-none animate-[spin_40s_linear_infinite_reverse]"></div>
+      <div className="absolute top-[20%] left-[-15%] w-[50%] aspect-square rounded-full border-[15px] border-primary/10 border-dashed opacity-30 pointer-events-none animate-[spin_60s_linear_infinite]"></div>
+      <div className="absolute top-[60%] right-[-15%] w-[40%] aspect-square rounded-full border-[15px] border-primary/10 border-dashed opacity-30 pointer-events-none animate-[spin_40s_linear_infinite_reverse]"></div>
 
       {/* Header */}
       <div className="flex items-center justify-between p-6 relative z-10 pt-safe">
         <Link href="/">
-          <button className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20 transition-colors backdrop-blur-md">
-            <ArrowLeft className="w-5 h-5 text-white" />
+          <button className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center hover:bg-secondary/80 transition-colors backdrop-blur-md">
+            <ArrowLeft className="w-5 h-5 text-foreground" />
           </button>
         </Link>
         <h1 className="text-lg font-bold tracking-wide">Club Pass</h1>
@@ -28,7 +28,7 @@ export default function CustomerPass() {
         <p className="text-muted-foreground font-medium mb-10 text-lg">{today}</p>
 
         {/* QR Code Container */}
-        <div className="bg-white p-6 rounded-[2rem] relative mb-8 shadow-[0_0_50px_rgba(243,20,20,0.15)]">
+        <div className="bg-white p-6 rounded-[2rem] relative mb-8 shadow-xl border border-border/50">
           <QRCode 
             value="MOVEFIT-10492-JABARI" 
             size={220}
