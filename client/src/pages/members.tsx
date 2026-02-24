@@ -1,7 +1,12 @@
 import { useState } from "react";
-import { Search, Filter, MoreHorizontal, ShieldAlert, CreditCard } from "lucide-react";
+import { Search, Filter, MoreHorizontal, ShieldAlert, CreditCard, UserPlus, Smartphone } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import QRCode from "react-qr-code";
 import avatar1 from "@/assets/avatar-1.png";
 import avatar2 from "@/assets/avatar-2.png";
 
@@ -14,6 +19,21 @@ const members = [
 ];
 
 export default function Members() {
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [step, setStep] = useState(1); // 1 = Form, 2 = Generated Pass
+
+  const handleCreate = (e: React.FormEvent) => {
+    e.preventDefault();
+    setStep(2);
+  };
+
+  const resetForm = (open: boolean) => {
+    setIsAddOpen(open);
+    if (!open) {
+      setTimeout(() => setStep(1), 300); // Reset after animation
+    }
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-16 md:pb-0">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -21,9 +41,94 @@ export default function Members() {
           <h2 className="text-3xl font-black uppercase tracking-tight">Members</h2>
           <p className="text-muted-foreground mt-1">Manage users, passes, and billing.</p>
         </div>
-        <Button className="bg-primary hover:bg-primary/90 text-white font-bold rounded-xl h-10 px-6">
-          Add Member
-        </Button>
+        
+        <Dialog open={isAddOpen} onOpenChange={resetForm}>
+          <DialogTrigger asChild>
+            <Button className="bg-primary hover:bg-primary/90 text-white font-bold rounded-xl h-10 px-6">
+              <UserPlus className="w-4 h-4 mr-2" />
+              Add Member
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-[425px] rounded-2xl">
+            {step === 1 ? (
+              <form onSubmit={handleCreate}>
+                <DialogHeader>
+                  <DialogTitle className="text-2xl font-black uppercase tracking-tight">New Member</DialogTitle>
+                  <DialogDescription>
+                    Enter member details to create their account and issue a digital club pass.
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 py-6">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="firstName">First Name</Label>
+                      <Input id="firstName" placeholder="John" required className="rounded-xl" />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="lastName">Last Name</Label>
+                      <Input id="lastName" placeholder="Doe" required className="rounded-xl" />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="email">Email Address</Label>
+                    <Input id="email" type="email" placeholder="john@example.com" required className="rounded-xl" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="phone">Phone Number (For HighLevel Sync)</Label>
+                    <Input id="phone" type="tel" placeholder="(555) 000-0000" required className="rounded-xl" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="plan">Membership Plan</Label>
+                    <Select defaultValue="premium">
+                      <SelectTrigger className="rounded-xl">
+                        <SelectValue placeholder="Select a plan" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="basic">Basic ($29/mo)</SelectItem>
+                        <SelectItem value="standard">Standard ($49/mo)</SelectItem>
+                        <SelectItem value="premium">Premium ($89/mo)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button type="button" variant="outline" onClick={() => setIsAddOpen(false)} className="rounded-xl">
+                    Cancel
+                  </Button>
+                  <Button type="submit" className="rounded-xl bg-primary text-white hover:bg-primary/90">
+                    Create & Issue Pass
+                  </Button>
+                </DialogFooter>
+              </form>
+            ) : (
+              <div className="flex flex-col items-center py-6">
+                <div className="w-16 h-16 bg-success/20 text-success rounded-full flex items-center justify-center mb-4">
+                  <Smartphone className="w-8 h-8" />
+                </div>
+                <DialogTitle className="text-2xl font-black uppercase tracking-tight text-center mb-2">
+                  Pass Issued!
+                </DialogTitle>
+                <DialogDescription className="text-center mb-6 px-4">
+                  The member profile has been created and synced with HighLevel CRM. A digital pass has been emailed to them.
+                </DialogDescription>
+                
+                <div className="bg-white p-4 rounded-2xl shadow-sm border border-border/50 mb-6">
+                  <QRCode 
+                    value="MOVEFIT-NEW-MEMBER" 
+                    size={160}
+                    level="H"
+                    fgColor="#000000"
+                    bgColor="#ffffff"
+                  />
+                </div>
+                
+                <Button onClick={() => setIsAddOpen(false)} className="w-full rounded-xl bg-primary text-white hover:bg-primary/90 font-bold">
+                  Done
+                </Button>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
       </div>
 
       <Card className="bg-card/50 border-border/50 backdrop-blur-sm overflow-hidden">
