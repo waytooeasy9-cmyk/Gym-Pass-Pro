@@ -78,15 +78,28 @@ export default function Members() {
                     <Input id="phone" type="tel" placeholder="(555) 000-0000" required className="rounded-xl" />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="plan">Membership Plan</Label>
-                    <Select defaultValue="premium">
+                    <Label htmlFor="plan">Membership Plan / Package</Label>
+                    <Select defaultValue="weekly">
                       <SelectTrigger className="rounded-xl">
                         <SelectValue placeholder="Select a plan" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="basic">Basic ($29/mo)</SelectItem>
-                        <SelectItem value="standard">Standard ($49/mo)</SelectItem>
-                        <SelectItem value="premium">Premium ($89/mo)</SelectItem>
+                        <SelectItem value="weekly" className="font-medium">Weekly pass ($5)</SelectItem>
+                        <SelectItem value="class-drop-in" className="font-medium">Class drop in ($10)</SelectItem>
+                        <SelectItem value="small-group-drop-in" className="font-medium">Small group drop in ($25)</SelectItem>
+                        
+                        <div className="px-2 py-1.5 text-xs font-bold text-muted-foreground uppercase tracking-wider mt-2">Small Group Packages</div>
+                        <SelectItem value="sg-8">8 sessions ($150)</SelectItem>
+                        <SelectItem value="sg-12">12 sessions ($175)</SelectItem>
+                        <SelectItem value="sg-unlimited">Unlimited ($200)</SelectItem>
+                        
+                        <div className="px-2 py-1.5 text-xs font-bold text-muted-foreground uppercase tracking-wider mt-2">Semi Private Training</div>
+                        <SelectItem value="sp-8">8 sessions ($250)</SelectItem>
+                        <SelectItem value="sp-12">12 sessions ($380)</SelectItem>
+                        
+                        <div className="px-2 py-1.5 text-xs font-bold text-muted-foreground uppercase tracking-wider mt-2">Private Training</div>
+                        <SelectItem value="pt-8">8 sessions ($450)</SelectItem>
+                        <SelectItem value="pt-12">12 sessions ($650)</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
