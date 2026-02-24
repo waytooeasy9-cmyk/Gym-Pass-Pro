@@ -9,18 +9,24 @@ import { Layout } from "@/components/layout";
 import Dashboard from "@/pages/dashboard";
 import Scanner from "@/pages/scanner";
 import Members from "@/pages/members";
+import CustomerPass from "@/pages/customer-pass";
 
 function Router() {
   return (
-    <Layout>
-      <Switch>
-        <Route path="/" component={Dashboard}/>
-        <Route path="/scanner" component={Scanner}/>
-        <Route path="/members" component={Members}/>
-        {/* Fallback to 404 */}
-        <Route component={NotFound} />
-      </Switch>
-    </Layout>
+    <Switch>
+      <Route path="/pass" component={CustomerPass} />
+      <Route>
+        <Layout>
+          <Switch>
+            <Route path="/" component={Dashboard}/>
+            <Route path="/scanner" component={Scanner}/>
+            <Route path="/members" component={Members}/>
+            {/* Fallback to 404 */}
+            <Route component={NotFound} />
+          </Switch>
+        </Layout>
+      </Route>
+    </Switch>
   );
 }
 
