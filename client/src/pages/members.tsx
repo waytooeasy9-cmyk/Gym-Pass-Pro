@@ -303,17 +303,13 @@ export default function Members() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => navigate(`/pass/${member.qrToken}`)}>
+                            <DropdownMenuItem onClick={() => window.open(`/pass/${member.qrToken}`, '_blank')}>
                               <Eye className="w-4 h-4 mr-2" />
                               View Pass
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => { navigator.clipboard.writeText(member.qrToken); }}>
                               <QrCode className="w-4 h-4 mr-2" />
                               Copy QR Token
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => window.open(`/pass/${member.qrToken}`, '_blank')}>
-                              <ExternalLink className="w-4 h-4 mr-2" />
-                              Open Pass in New Tab
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
