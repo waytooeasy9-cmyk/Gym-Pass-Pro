@@ -1,18 +1,65 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, timestamp, boolean, decimal, pgEnum } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const users = pgTable("users", {
+export const memberStatusEnum = pgEnum("member_status", ["active", "grace", "past_due", "cancelled"]);
+
+export const planCategoryEnum = pgEnum("plan_category", [
+  "drop_in",
+  "small_group",
+  "semi_private",
+  "private"
+]);
+
+export const plans = pgTable("plans", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  category: planCategoryEnum("category").notNull(),
+  price: integer("price").notNull(),
+  sessions: integer("sessions"),
+  isRecurring: boolean("is_recurring").notNull().default(false),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+export const members = pgTable("members", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  memberId: text("member_id").notNull().unique(),
+  firstName: text("first_name").notNull(),
+  lastName: text("last_name").notNull(),
+  email: text("email").notNull().unique(),
+  phone: text("phone").notNull(),
+  planId: varchar("plan_id").references(() => plans.id),
+  status: memberStatusEnum("status").notNull().default("active"),
+  qrToken: text("qr_token").notNull().unique(),
+  sessionsRemaining: integer("sessions_remaining"),
+  stripeCustomerId: text("stripe_customer_id"),
+  highlevelContactId: text("highlevel_contact_id"),
+  joinDate: timestamp("join_date").notNull().defaultNow(),
 });
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
-export type User = typeof users.$inferSelect;
+export const scans = pgTable("scans", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  memberId: varchar("member_id").references(() => members.id).notNull(),
+  scannedAt: timestamp("scanned_at").notNull().defaultNow(),
+  result: text("result").notNull(),
+});
+
+export const insertPlanSchema = createInsertSchema(plans).omit({ id: true });
+export const insertMemberSchema = createInsertSchema(members).omit({
+  id: true,
+  memberId: true,
+  qrToken: true,
+  joinDate: true,
+  stripeCustomerId: true,
+  highlevelContactId: true,
+  sessionsRemaining: true,
+});
+export const insertScanSchema = createInsertSchema(scans).omit({ id: true, scannedAt: true });
+
+export type Plan = typeof plans.$inferSelect;
+export type InsertPlan = z.infer<typeof insertPlanSchema>;
+export type Member = typeof members.$inferSelect;
+export type InsertMember = z.infer<typeof insertMemberSchema>;
+export type Scan = typeof scans.$inferSelect;
+export type InsertScan = z.infer<typeof insertScanSchema>;

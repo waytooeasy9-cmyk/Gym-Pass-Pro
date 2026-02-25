@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Search, Filter, MoreHorizontal, ShieldAlert, CreditCard, UserPlus, Smartphone } from "lucide-react";
+import { Search, Filter, MoreHorizontal, CreditCard, UserPlus, Smartphone, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
@@ -7,44 +7,90 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import QRCode from "react-qr-code";
-import avatar1 from "@/assets/avatar-1.png";
-import avatar2 from "@/assets/avatar-2.png";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import type { Member, Plan } from "@shared/schema";
 
-const members = [
-  { id: "M-10492", name: "Marcus Johnson", status: "active", plan: "Premium", joinDate: "2023-04-12", avatar: avatar1, nextBilling: "2024-06-12" },
-  { id: "M-10493", name: "Sarah Chen", status: "grace", plan: "Standard", joinDate: "2023-08-05", avatar: avatar2, nextBilling: "2024-05-05" },
-  { id: "M-10494", name: "David Miller", status: "past_due", plan: "Premium", joinDate: "2022-11-20", avatar: null, nextBilling: "2024-04-20" },
-  { id: "M-10495", name: "Elena Rodriguez", status: "active", plan: "Basic", joinDate: "2024-01-15", avatar: null, nextBilling: "2024-06-15" },
-  { id: "M-10496", name: "James Wilson", status: "active", plan: "Premium", joinDate: "2023-02-28", avatar: null, nextBilling: "2024-05-28" },
-];
+type MemberWithPlan = Member & { plan: Plan | null };
 
 export default function Members() {
+  const queryClient = useQueryClient();
   const [isAddOpen, setIsAddOpen] = useState(false);
-  const [step, setStep] = useState(1); // 1 = Form, 2 = Generated Pass
+  const [step, setStep] = useState(1);
+  const [createdMember, setCreatedMember] = useState<Member | null>(null);
+  const [search, setSearch] = useState("");
 
-  const handleCreate = (e: React.FormEvent) => {
+  const { data: members = [], isLoading } = useQuery<MemberWithPlan[]>({
+    queryKey: ["/api/members"],
+  });
+
+  const { data: plans = [] } = useQuery<Plan[]>({
+    queryKey: ["/api/plans"],
+  });
+
+  const createMember = useMutation({
+    mutationFn: async (data: { firstName: string; lastName: string; email: string; phone: string; planId: string; status: string }) => {
+      const res = await apiRequest("POST", "/api/members", data);
+      return res.json();
+    },
+    onSuccess: (member: Member) => {
+      setCreatedMember(member);
+      setStep(2);
+      queryClient.invalidateQueries({ queryKey: ["/api/members"] });
+    },
+  });
+
+  const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setStep(2);
+    const formData = new FormData(e.currentTarget);
+    createMember.mutate({
+      firstName: formData.get("firstName") as string,
+      lastName: formData.get("lastName") as string,
+      email: formData.get("email") as string,
+      phone: formData.get("phone") as string,
+      planId: formData.get("planId") as string,
+      status: "active",
+    });
   };
 
   const resetForm = (open: boolean) => {
     setIsAddOpen(open);
     if (!open) {
-      setTimeout(() => setStep(1), 300); // Reset after animation
+      setTimeout(() => {
+        setStep(1);
+        setCreatedMember(null);
+      }, 300);
     }
+  };
+
+  const filtered = members.filter((m) => {
+    const q = search.toLowerCase();
+    return (
+      m.firstName.toLowerCase().includes(q) ||
+      m.lastName.toLowerCase().includes(q) ||
+      m.email.toLowerCase().includes(q) ||
+      m.memberId.toLowerCase().includes(q)
+    );
+  });
+
+  const plansByCategory = {
+    "Drop In": plans.filter((p) => p.category === "drop_in"),
+    "Small Group Packages": plans.filter((p) => p.category === "small_group"),
+    "Semi Private Training": plans.filter((p) => p.category === "semi_private"),
+    "Private Training": plans.filter((p) => p.category === "private"),
   };
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-16 md:pb-0">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className="text-3xl font-black uppercase tracking-tight">Members</h2>
+          <h2 className="text-3xl font-black uppercase tracking-tight" data-testid="text-members-title">Members</h2>
           <p className="text-muted-foreground mt-1">Manage users, passes, and billing.</p>
         </div>
         
         <Dialog open={isAddOpen} onOpenChange={resetForm}>
           <DialogTrigger asChild>
-            <Button className="bg-primary hover:bg-primary/90 text-white font-bold rounded-xl h-10 px-6">
+            <Button data-testid="button-add-member" className="bg-primary hover:bg-primary/90 text-white font-bold rounded-xl h-10 px-6">
               <UserPlus className="w-4 h-4 mr-2" />
               Add Member
             </Button>
@@ -62,44 +108,40 @@ export default function Members() {
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor="firstName">First Name</Label>
-                      <Input id="firstName" placeholder="John" required className="rounded-xl" />
+                      <Input data-testid="input-first-name" id="firstName" name="firstName" placeholder="John" required className="rounded-xl" />
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="lastName">Last Name</Label>
-                      <Input id="lastName" placeholder="Doe" required className="rounded-xl" />
+                      <Input data-testid="input-last-name" id="lastName" name="lastName" placeholder="Doe" required className="rounded-xl" />
                     </div>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="email">Email Address</Label>
-                    <Input id="email" type="email" placeholder="john@example.com" required className="rounded-xl" />
+                    <Input data-testid="input-email" id="email" name="email" type="email" placeholder="john@example.com" required className="rounded-xl" />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="phone">Phone Number (For HighLevel Sync)</Label>
-                    <Input id="phone" type="tel" placeholder="(555) 000-0000" required className="rounded-xl" />
+                    <Input data-testid="input-phone" id="phone" name="phone" type="tel" placeholder="(555) 000-0000" required className="rounded-xl" />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="plan">Membership Plan / Package</Label>
-                    <Select defaultValue="weekly">
-                      <SelectTrigger className="rounded-xl">
+                    <Label htmlFor="planId">Membership Plan / Package</Label>
+                    <Select name="planId" defaultValue={plans[0]?.id}>
+                      <SelectTrigger data-testid="select-plan" className="rounded-xl">
                         <SelectValue placeholder="Select a plan" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="weekly" className="font-medium">Weekly pass ($5)</SelectItem>
-                        <SelectItem value="class-drop-in" className="font-medium">Class drop in ($10)</SelectItem>
-                        <SelectItem value="small-group-drop-in" className="font-medium">Small group drop in ($25)</SelectItem>
-                        
-                        <div className="px-2 py-1.5 text-xs font-bold text-muted-foreground uppercase tracking-wider mt-2">Small Group Packages</div>
-                        <SelectItem value="sg-8">8 sessions ($150)</SelectItem>
-                        <SelectItem value="sg-12">12 sessions ($175)</SelectItem>
-                        <SelectItem value="sg-unlimited">Unlimited ($200)</SelectItem>
-                        
-                        <div className="px-2 py-1.5 text-xs font-bold text-muted-foreground uppercase tracking-wider mt-2">Semi Private Training</div>
-                        <SelectItem value="sp-8">8 sessions ($250)</SelectItem>
-                        <SelectItem value="sp-12">12 sessions ($380)</SelectItem>
-                        
-                        <div className="px-2 py-1.5 text-xs font-bold text-muted-foreground uppercase tracking-wider mt-2">Private Training</div>
-                        <SelectItem value="pt-8">8 sessions ($450)</SelectItem>
-                        <SelectItem value="pt-12">12 sessions ($650)</SelectItem>
+                        {Object.entries(plansByCategory).map(([category, categoryPlans]) =>
+                          categoryPlans.length > 0 ? (
+                            <div key={category}>
+                              <div className="px-2 py-1.5 text-xs font-bold text-muted-foreground uppercase tracking-wider mt-2">{category}</div>
+                              {categoryPlans.map((plan) => (
+                                <SelectItem key={plan.id} value={plan.id}>
+                                  {plan.name} (${(plan.price / 100).toFixed(0)})
+                                </SelectItem>
+                              ))}
+                            </div>
+                          ) : null
+                        )}
                       </SelectContent>
                     </Select>
                   </div>
@@ -108,7 +150,8 @@ export default function Members() {
                   <Button type="button" variant="outline" onClick={() => setIsAddOpen(false)} className="rounded-xl">
                     Cancel
                   </Button>
-                  <Button type="submit" className="rounded-xl bg-primary text-white hover:bg-primary/90">
+                  <Button data-testid="button-create-member" type="submit" className="rounded-xl bg-primary text-white hover:bg-primary/90" disabled={createMember.isPending}>
+                    {createMember.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
                     Create & Issue Pass
                   </Button>
                 </DialogFooter>
@@ -122,20 +165,25 @@ export default function Members() {
                   Pass Issued!
                 </DialogTitle>
                 <DialogDescription className="text-center mb-6 px-4">
-                  The member profile has been created and synced with HighLevel CRM. A digital pass has been emailed to them.
+                  The member profile has been created. A digital pass has been generated.
                 </DialogDescription>
                 
-                <div className="bg-white p-4 rounded-2xl shadow-sm border border-border/50 mb-6">
-                  <QRCode 
-                    value="MOVEFIT-NEW-MEMBER" 
-                    size={160}
-                    level="H"
-                    fgColor="#000000"
-                    bgColor="#ffffff"
-                  />
-                </div>
+                {createdMember && (
+                  <div className="bg-white p-4 rounded-2xl shadow-sm border border-border/50 mb-4">
+                    <QRCode 
+                      value={createdMember.qrToken} 
+                      size={160}
+                      level="H"
+                      fgColor="#000000"
+                      bgColor="#ffffff"
+                    />
+                  </div>
+                )}
+                {createdMember && (
+                  <p className="text-sm text-muted-foreground font-mono mb-6" data-testid="text-qr-token">{createdMember.qrToken}</p>
+                )}
                 
-                <Button onClick={() => setIsAddOpen(false)} className="w-full rounded-xl bg-primary text-white hover:bg-primary/90 font-bold">
+                <Button data-testid="button-done" onClick={() => setIsAddOpen(false)} className="w-full rounded-xl bg-primary text-white hover:bg-primary/90 font-bold">
                   Done
                 </Button>
               </div>
@@ -149,82 +197,91 @@ export default function Members() {
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <input 
+              data-testid="input-search"
               type="text" 
               placeholder="Search members by name, email, or ID..." 
-              className="w-full bg-black/40 border border-border/50 rounded-xl pl-10 pr-4 py-2 text-sm outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full bg-secondary border border-border/50 rounded-xl pl-10 pr-4 py-2 text-sm outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
             />
           </div>
-          <Button variant="outline" className="border-border/50 bg-card hover:bg-white/5 rounded-xl shrink-0">
-            <Filter className="w-4 h-4 mr-2" />
-            Filter
-          </Button>
         </div>
         
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="text-xs text-muted-foreground uppercase bg-black/20 border-b border-border/50">
-              <tr>
-                <th className="px-6 py-4 font-semibold tracking-wider">Member</th>
-                <th className="px-6 py-4 font-semibold tracking-wider">Status</th>
-                <th className="px-6 py-4 font-semibold tracking-wider">Plan</th>
-                <th className="px-6 py-4 font-semibold tracking-wider">Next Billing</th>
-                <th className="px-6 py-4 font-semibold tracking-wider text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/30">
-              {members.map((member) => (
-                <tr key={member.id} className="hover:bg-white/5 transition-colors group">
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-muted overflow-hidden shrink-0 border border-border/50">
-                        {member.avatar ? (
-                          <img src={member.avatar} alt={member.name} className="w-full h-full object-cover" />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center font-bold text-muted-foreground bg-secondary">
-                            {member.name.charAt(0)}
-                          </div>
-                        )}
-                      </div>
-                      <div>
-                        <div className="font-bold text-foreground">{member.name}</div>
-                        <div className="text-xs text-muted-foreground font-mono mt-0.5">{member.id}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className={`inline-flex px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider
-                      ${member.status === 'active' ? 'bg-success/20 text-success' : ''}
-                      ${member.status === 'grace' ? 'bg-warning/20 text-warning' : ''}
-                      ${member.status === 'past_due' ? 'bg-destructive/20 text-destructive' : ''}
-                    `}>
-                      {member.status.replace('_', ' ')}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 font-medium text-muted-foreground">{member.plan}</td>
-                  <td className="px-6 py-4 text-muted-foreground flex items-center">
-                    <CreditCard className="w-3.5 h-3.5 mr-2 opacity-50" />
-                    {member.nextBilling}
-                  </td>
-                  <td className="px-6 py-4 text-right">
-                    <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-white rounded-lg h-8 w-8">
-                      <MoreHorizontal className="w-4 h-4" />
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        
-        <div className="p-4 border-t border-border/50 bg-black/20 text-xs text-muted-foreground flex justify-between items-center">
-          <span>Showing 1 to 5 of 2,845 entries</span>
-          <div className="flex gap-1">
-            <Button variant="outline" size="sm" className="h-7 text-xs border-border/50" disabled>Prev</Button>
-            <Button variant="outline" size="sm" className="h-7 text-xs border-border/50 bg-white/5">1</Button>
-            <Button variant="outline" size="sm" className="h-7 text-xs border-border/50">2</Button>
-            <Button variant="outline" size="sm" className="h-7 text-xs border-border/50">3</Button>
-            <Button variant="outline" size="sm" className="h-7 text-xs border-border/50">Next</Button>
+        {isLoading ? (
+          <div className="flex items-center justify-center py-20">
+            <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
           </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="text-xs text-muted-foreground uppercase bg-secondary/50 border-b border-border/50">
+                <tr>
+                  <th className="px-6 py-4 font-semibold tracking-wider">Member</th>
+                  <th className="px-6 py-4 font-semibold tracking-wider">Status</th>
+                  <th className="px-6 py-4 font-semibold tracking-wider">Plan</th>
+                  <th className="px-6 py-4 font-semibold tracking-wider">Sessions</th>
+                  <th className="px-6 py-4 font-semibold tracking-wider text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/30">
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-6 py-12 text-center text-muted-foreground">
+                      {search ? "No members match your search." : "No members yet. Click 'Add Member' to get started."}
+                    </td>
+                  </tr>
+                ) : (
+                  filtered.map((member) => (
+                    <tr key={member.id} data-testid={`row-member-${member.id}`} className="hover:bg-secondary/30 transition-colors group">
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-full bg-muted overflow-hidden shrink-0 border border-border/50">
+                            <div className="w-full h-full flex items-center justify-center font-bold text-muted-foreground bg-secondary">
+                              {member.firstName.charAt(0)}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="font-bold text-foreground">{member.firstName} {member.lastName}</div>
+                            <div className="text-xs text-muted-foreground font-mono mt-0.5">{member.memberId}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <span className={`inline-flex px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider
+                          ${member.status === 'active' ? 'bg-success/20 text-success' : ''}
+                          ${member.status === 'grace' ? 'bg-warning/20 text-warning' : ''}
+                          ${member.status === 'past_due' ? 'bg-destructive/20 text-destructive' : ''}
+                          ${member.status === 'cancelled' ? 'bg-muted text-muted-foreground' : ''}
+                        `}>
+                          {member.status.replace('_', ' ')}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 font-medium text-muted-foreground">{member.plan?.name ?? "—"}</td>
+                      <td className="px-6 py-4 text-muted-foreground">
+                        {member.sessionsRemaining !== null ? (
+                          <span className="flex items-center">
+                            <CreditCard className="w-3.5 h-3.5 mr-2 opacity-50" />
+                            {member.sessionsRemaining} left
+                          </span>
+                        ) : (
+                          <span className="text-xs text-muted-foreground/60">—</span>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground rounded-lg h-8 w-8">
+                          <MoreHorizontal className="w-4 h-4" />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+        
+        <div className="p-4 border-t border-border/50 bg-secondary/30 text-xs text-muted-foreground flex justify-between items-center">
+          <span data-testid="text-member-count">Showing {filtered.length} of {members.length} members</span>
         </div>
       </Card>
     </div>

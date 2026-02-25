@@ -14,6 +14,7 @@ import CustomerPass from "@/pages/customer-pass";
 function Router() {
   return (
     <Switch>
+      <Route path="/pass/:token" component={CustomerPass} />
       <Route path="/pass" component={CustomerPass} />
       <Route>
         <Layout>

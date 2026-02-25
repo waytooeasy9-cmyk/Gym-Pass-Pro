@@ -34,15 +34,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
               const isActive = location === item.href;
               const Icon = item.icon;
               return (
-                <Link key={item.href} href={item.href}>
-                  <a className={`flex items-center px-4 py-3 rounded-xl transition-all duration-200 group ${
+                <Link key={item.href} href={item.href} className={`flex items-center px-4 py-3 rounded-xl transition-all duration-200 group ${
                     isActive 
                       ? "bg-primary text-primary-foreground font-semibold shadow-[0_0_15px_rgba(243,20,20,0.3)]" 
-                      : "text-muted-foreground hover:bg-white/5 hover:text-foreground"
+                      : "text-muted-foreground hover:bg-secondary hover:text-foreground"
                   }`}>
                     <Icon className={`h-5 w-5 mr-3 ${isActive ? "text-white" : "text-muted-foreground group-hover:text-primary transition-colors"}`} />
                     {item.label}
-                  </a>
                 </Link>
               );
             })}
@@ -91,13 +89,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
           const isActive = location === item.href;
           const Icon = item.icon;
           return (
-            <Link key={item.href} href={item.href}>
-              <a className={`flex flex-col items-center justify-center w-full h-full space-y-1 ${
+            <Link key={item.href} href={item.href} className={`flex flex-col items-center justify-center w-full h-full space-y-1 ${
                 isActive ? "text-primary" : "text-muted-foreground"
               }`}>
                 <Icon className={`h-5 w-5 ${isActive ? "text-primary" : ""}`} />
                 <span className="text-[10px] font-medium">{item.label}</span>
-              </a>
             </Link>
           );
         })}
