@@ -126,7 +126,13 @@ export default function CustomerPass() {
       <div className="min-h-screen bg-gray-100 flex flex-col items-center justify-center p-6">
         <Dumbbell className="w-16 h-16 text-primary mb-4" />
         <h1 className="text-3xl font-black uppercase mb-2 text-gray-900">Move Fitness</h1>
-        <p className="text-gray-500 text-center">Open the link from your email or scan your QR code to view your digital pass.</p>
+        <p className="text-gray-500 text-center mb-6">Open the link from your email or scan your QR code to view your digital pass.</p>
+        <Link href="/">
+          <Button variant="outline" className="rounded-xl" data-testid="button-back-dashboard">
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Back to Dashboard
+          </Button>
+        </Link>
       </div>
     );
   }
