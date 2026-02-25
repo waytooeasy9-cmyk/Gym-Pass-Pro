@@ -35,10 +35,12 @@ A production-ready gym membership management app with QR code scanning, member m
 ## Pending Integrations
 - **Stripe** - User dismissed the Replit Stripe connector. When ready, either re-propose the integration or ask for Stripe API keys to store as secrets.
 - **HighLevel CRM** - No Replit integration available. Will need user's HighLevel API key stored as a secret when ready.
+- **Apple Wallet** - API endpoint at `/api/wallet/apple/:qrToken` ready. Needs: APPLE_WALLET_PASS_TYPE_ID, APPLE_WALLET_TEAM_ID, APPLE_WALLET_CERT, APPLE_WALLET_KEY
+- **Google Wallet** - API endpoint at `/api/wallet/google/:qrToken` ready. Needs: GOOGLE_WALLET_ISSUER_ID, GOOGLE_WALLET_SERVICE_ACCOUNT_KEY
 
 ## Theme
 - Bright white background with red (#F31414) accent color
-- Customer pass page uses dark (#060505) theme
+- Customer pass page uses Apple Wallet card-style design (white card, gray background)
 - Font: Inter + Outfit (bold, uppercase headings)
 
 ## Routes

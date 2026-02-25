@@ -122,5 +122,39 @@ export async function registerRoutes(
     res.json(recent);
   });
 
+  app.get("/api/wallet/apple/:qrToken", async (req, res) => {
+    const member = await storage.getMemberByQrToken(req.params.qrToken);
+    if (!member) return res.status(404).json({ message: "Member not found" });
+
+    if (!process.env.APPLE_WALLET_PASS_TYPE_ID || !process.env.APPLE_WALLET_TEAM_ID) {
+      return res.status(501).json({
+        message: "Apple Wallet integration not configured yet. Please provide your Apple Developer certificate credentials.",
+        setup: {
+          required: ["APPLE_WALLET_PASS_TYPE_ID", "APPLE_WALLET_TEAM_ID", "APPLE_WALLET_CERT", "APPLE_WALLET_KEY"],
+          docs: "https://developer.apple.com/documentation/walletpasses"
+        }
+      });
+    }
+
+    res.status(501).json({ message: "Apple Wallet pass generation pending certificate configuration" });
+  });
+
+  app.get("/api/wallet/google/:qrToken", async (req, res) => {
+    const member = await storage.getMemberByQrToken(req.params.qrToken);
+    if (!member) return res.status(404).json({ message: "Member not found" });
+
+    if (!process.env.GOOGLE_WALLET_ISSUER_ID || !process.env.GOOGLE_WALLET_SERVICE_ACCOUNT_KEY) {
+      return res.status(501).json({
+        message: "Google Wallet integration not configured yet. Please provide your Google Cloud service account credentials.",
+        setup: {
+          required: ["GOOGLE_WALLET_ISSUER_ID", "GOOGLE_WALLET_SERVICE_ACCOUNT_KEY"],
+          docs: "https://developers.google.com/wallet/generic/web"
+        }
+      });
+    }
+
+    res.status(501).json({ message: "Google Wallet pass generation pending service account configuration" });
+  });
+
   return httpServer;
 }

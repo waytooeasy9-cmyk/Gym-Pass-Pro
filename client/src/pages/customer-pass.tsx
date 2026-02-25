@@ -1,7 +1,8 @@
-import { ArrowLeft, UserPlus, Dumbbell, Loader2 } from "lucide-react";
+import { ArrowLeft, Dumbbell, Loader2, Wallet } from "lucide-react";
 import { Link, useParams } from "wouter";
 import QRCode from "react-qr-code";
 import { useQuery } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
 
 type PassData = {
   firstName: string;
@@ -13,9 +14,107 @@ type PassData = {
   sessionsRemaining: number | null;
 };
 
+function AppleWalletIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor">
+      <path d="M20.916 9.564a5.223 5.223 0 0 0-2.476 4.4c0 3.032 2.184 4.664 2.476 4.664-.032.128-.384 1.344-1.28 2.656-.768 1.152-1.568 2.304-2.816 2.304-1.248 0-1.632-.736-3.072-.736-1.408 0-1.888.736-3.072.768-1.216.032-2.112-1.248-2.912-2.4C6.112 18.86 4.64 15.068 6.336 12.5c.832-1.248 2.304-2.048 3.904-2.08 1.216-.032 2.336.832 3.072.832.736 0 2.112-1.024 3.552-.864.608.032 2.304.256 3.392 1.888a.113.113 0 0 0-.032.032l-.308.256zM15.776 2.4c.608-.768 1.024-1.824.896-2.88-.864.032-1.92.576-2.528 1.312-.544.64-1.024 1.696-.896 2.688.96.064 1.92-.48 2.528-1.12z"/>
+    </svg>
+  );
+}
+
+function GoogleWalletIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor">
+      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
+    </svg>
+  );
+}
+
+function WalletPassCard({ pass }: { pass: PassData }) {
+  const renewalDate = new Date();
+  renewalDate.setFullYear(renewalDate.getFullYear() + 1);
+  const renewalFormatted = new Intl.DateTimeFormat('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }).format(renewalDate);
+
+  const statusLabel = pass.status === "active" ? "Active" 
+    : pass.status === "grace" ? "Grace Period"
+    : pass.status === "past_due" ? "Past Due"
+    : pass.status === "cancelled" ? "Expired" 
+    : pass.status;
+
+  const statusColor = pass.status === "active" ? "text-green-600"
+    : pass.status === "grace" ? "text-amber-600"
+    : "text-red-600";
+
+  return (
+    <div className="w-full max-w-[380px] bg-white rounded-2xl shadow-xl overflow-hidden border border-gray-200">
+      <div className="flex items-center justify-between px-5 pt-5 pb-3">
+        <div className="flex items-center gap-2">
+          <div className="flex items-center">
+            <span className="text-3xl font-black italic text-black tracking-tighter leading-none">
+              M<span className="text-primary">O</span>VE
+            </span>
+          </div>
+          <div className="flex flex-col">
+            <span className="text-[8px] font-bold text-gray-500 uppercase tracking-[0.15em] leading-tight">FITNESS</span>
+            <span className="text-[8px] font-bold text-gray-500 uppercase tracking-[0.15em] leading-tight">COMPLEX</span>
+          </div>
+        </div>
+        <div className="text-right">
+          <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Renewal Date</p>
+          <p className="text-lg font-black text-black">{renewalFormatted}</p>
+        </div>
+      </div>
+
+      <div className="relative h-[140px] bg-gray-900 overflow-hidden">
+        <div className="absolute inset-0 bg-gradient-to-r from-black/60 via-black/30 to-black/60 z-10"></div>
+        <div className="absolute inset-0 flex flex-col items-center justify-center z-20 px-4">
+          <p className="text-[10px] font-bold text-white/70 uppercase tracking-[0.2em] mb-1">Member Name</p>
+          <p className="text-xl font-black text-white mb-1">{pass.firstName} {pass.lastName}</p>
+          <p className="text-3xl font-black text-white uppercase tracking-wider leading-tight text-center">
+            CHALLENGE<br />YOURSELF
+          </p>
+        </div>
+        <div className="absolute inset-0 opacity-30">
+          <div className="w-full h-full bg-gradient-to-br from-primary/40 to-gray-800"></div>
+        </div>
+      </div>
+
+      <div className="px-5 pt-4 pb-2 border-b border-gray-100">
+        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.15em]">First Name</p>
+        <p className="text-2xl font-medium text-gray-900 mt-0.5">{pass.firstName} {pass.lastName}</p>
+      </div>
+
+      <div className="px-5 pt-3 pb-2 flex items-center justify-between">
+        <div>
+          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.15em]">Plan</p>
+          <p className="text-sm font-semibold text-gray-900">{pass.planName}</p>
+        </div>
+        {pass.sessionsRemaining !== null && (
+          <div className="text-right">
+            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.15em]">Sessions</p>
+            <p className="text-sm font-semibold text-gray-900">{pass.sessionsRemaining} left</p>
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-col items-center py-6">
+        <QRCode 
+          value={pass.qrToken} 
+          size={180}
+          level="H"
+          fgColor="#000000"
+          bgColor="#ffffff"
+        />
+        <p className={`text-sm font-bold mt-3 ${statusColor}`}>
+          {statusLabel}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export default function CustomerPass() {
   const params = useParams<{ token: string }>();
-  const today = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date());
 
   const { data: pass, isLoading, error } = useQuery<PassData>({
     queryKey: [`/api/pass/${params.token}`],
@@ -24,17 +123,17 @@ export default function CustomerPass() {
 
   if (!params.token) {
     return (
-      <div className="min-h-screen bg-[#060505] text-white flex flex-col items-center justify-center p-6">
+      <div className="min-h-screen bg-gray-100 flex flex-col items-center justify-center p-6">
         <Dumbbell className="w-16 h-16 text-primary mb-4" />
-        <h1 className="text-3xl font-black uppercase mb-2">Move Fitness</h1>
-        <p className="text-muted-foreground text-center">Open the link from your email or scan your QR code to view your digital pass.</p>
+        <h1 className="text-3xl font-black uppercase mb-2 text-gray-900">Move Fitness</h1>
+        <p className="text-gray-500 text-center">Open the link from your email or scan your QR code to view your digital pass.</p>
       </div>
     );
   }
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#060505] text-white flex items-center justify-center">
+      <div className="min-h-screen bg-gray-100 flex items-center justify-center">
         <Loader2 className="w-10 h-10 animate-spin text-primary" />
       </div>
     );
@@ -42,69 +141,53 @@ export default function CustomerPass() {
 
   if (error || !pass) {
     return (
-      <div className="min-h-screen bg-[#060505] text-white flex flex-col items-center justify-center p-6">
-        <h1 className="text-3xl font-black uppercase mb-2">Pass Not Found</h1>
-        <p className="text-muted-foreground text-center">This digital pass link is invalid or has expired.</p>
+      <div className="min-h-screen bg-gray-100 flex flex-col items-center justify-center p-6">
+        <h1 className="text-3xl font-black uppercase mb-2 text-gray-900">Pass Not Found</h1>
+        <p className="text-gray-500 text-center">This digital pass link is invalid or has expired.</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#060505] text-white flex flex-col relative overflow-hidden font-sans">
-      <div className="absolute top-[20%] left-[-15%] w-[50%] aspect-square rounded-full border-[15px] border-primary/20 border-dashed opacity-30 pointer-events-none animate-[spin_60s_linear_infinite]"></div>
-      <div className="absolute top-[60%] right-[-15%] w-[40%] aspect-square rounded-full border-[15px] border-primary/20 border-dashed opacity-30 pointer-events-none animate-[spin_40s_linear_infinite_reverse]"></div>
-
-      <div className="flex items-center justify-between p-6 relative z-10 pt-safe">
+    <div className="min-h-screen bg-gray-100 flex flex-col font-sans">
+      <div className="flex items-center justify-between p-4 pt-safe">
         <Link href="/">
-          <button className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20 transition-colors backdrop-blur-md">
-            <ArrowLeft className="w-5 h-5 text-white" />
+          <button className="w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center hover:bg-gray-50 transition-colors">
+            <ArrowLeft className="w-5 h-5 text-gray-700" />
           </button>
         </Link>
-        <h1 className="text-lg font-bold tracking-wide">Club Pass</h1>
+        <h1 className="text-lg font-bold tracking-wide text-gray-900">Club Pass</h1>
         <div className="w-10"></div>
       </div>
 
-      <div className="flex-1 flex flex-col items-center px-6 pt-2 pb-8 relative z-10">
-        <h2 className="text-4xl font-black font-heading tracking-tight mb-2 text-center" data-testid="text-pass-name">
-          {pass.firstName} {pass.lastName}
-        </h2>
-        <p className="text-muted-foreground font-medium mb-10 text-lg">{today}</p>
+      <div className="flex-1 flex flex-col items-center px-4 pt-2 pb-8">
+        <WalletPassCard pass={pass} />
 
-        <div className="bg-white p-6 rounded-[2rem] relative mb-8 shadow-[0_0_50px_rgba(243,20,20,0.15)]">
-          <QRCode 
-            value={pass.qrToken} 
-            size={220}
-            level="H"
-            fgColor="#000000"
-            bgColor="#ffffff"
-          />
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white p-1 rounded-full">
-            <div className="bg-black text-primary p-2.5 rounded-full border-[3px] border-white shadow-lg flex items-center justify-center">
-              <Dumbbell className="w-6 h-6" />
-            </div>
-          </div>
+        <div className="w-full max-w-[380px] mt-6 space-y-3">
+          <button
+            data-testid="button-add-apple-wallet"
+            onClick={() => window.open(`/api/wallet/apple/${pass.qrToken}`, '_blank')}
+            className="w-full bg-black hover:bg-gray-900 text-white py-3.5 rounded-xl font-semibold text-base flex items-center justify-center gap-3 transition-all active:scale-[0.98] shadow-lg"
+          >
+            <AppleWalletIcon className="w-6 h-6" />
+            Add to Apple Wallet
+          </button>
+
+          <button
+            data-testid="button-add-google-wallet"
+            onClick={() => window.open(`/api/wallet/google/${pass.qrToken}`, '_blank')}
+            className="w-full bg-white hover:bg-gray-50 text-gray-900 py-3.5 rounded-xl font-semibold text-base flex items-center justify-center gap-3 transition-all active:scale-[0.98] shadow-lg border border-gray-200"
+          >
+            <Wallet className="w-5 h-5 text-blue-600" />
+            Add to Google Wallet
+          </button>
         </div>
 
-        <p className="text-muted-foreground font-mono text-base tracking-[0.2em] mb-12" data-testid="text-pass-member-id">
-          {pass.memberId}
-        </p>
-
-        <div className="text-center mb-auto">
-          <h3 className="text-3xl font-black font-heading mb-4 leading-tight uppercase" data-testid="text-pass-plan">
-            {pass.planName}
-          </h3>
-          {pass.sessionsRemaining !== null && (
-            <p className="text-lg text-warning font-bold mb-2">{pass.sessionsRemaining} sessions remaining</p>
-          )}
-          <p className="text-muted-foreground text-lg px-4 leading-relaxed">
-            Have an awesome workout, {pass.firstName}!<br />You got this!
-          </p>
+        <div className="w-full max-w-[380px] mt-6">
+          <button className="w-full bg-primary hover:bg-primary/90 text-white py-4 rounded-xl font-bold text-lg flex items-center justify-center transition-transform active:scale-95 shadow-[0_10px_30px_rgba(243,20,20,0.3)]">
+            Refer a Friend
+          </button>
         </div>
-
-        <button className="w-full bg-primary hover:bg-primary/90 text-white py-4 rounded-2xl font-bold text-lg flex items-center justify-center transition-transform active:scale-95 shadow-[0_10px_30px_rgba(243,20,20,0.3)] mt-8">
-          <UserPlus className="w-6 h-6 mr-3" />
-          Refer a Friend
-        </button>
       </div>
     </div>
   );

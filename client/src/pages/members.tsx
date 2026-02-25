@@ -164,12 +164,12 @@ export default function Members() {
                 <DialogTitle className="text-2xl font-black uppercase tracking-tight text-center mb-2">
                   Pass Issued!
                 </DialogTitle>
-                <DialogDescription className="text-center mb-6 px-4">
+                <DialogDescription className="text-center mb-4 px-4">
                   The member profile has been created. A digital pass has been generated.
                 </DialogDescription>
                 
                 {createdMember && (
-                  <div className="bg-white p-4 rounded-2xl shadow-sm border border-border/50 mb-4">
+                  <div className="bg-white p-4 rounded-2xl shadow-sm border border-border/50 mb-3">
                     <QRCode 
                       value={createdMember.qrToken} 
                       size={160}
@@ -180,7 +180,32 @@ export default function Members() {
                   </div>
                 )}
                 {createdMember && (
-                  <p className="text-sm text-muted-foreground font-mono mb-6" data-testid="text-qr-token">{createdMember.qrToken}</p>
+                  <p className="text-sm text-muted-foreground font-mono mb-4" data-testid="text-qr-token">{createdMember.qrToken}</p>
+                )}
+
+                {createdMember && (
+                  <div className="w-full space-y-2 mb-4">
+                    <button
+                      data-testid="button-apple-wallet"
+                      onClick={() => window.open(`/api/wallet/apple/${createdMember.qrToken}`, '_blank')}
+                      className="w-full bg-black hover:bg-gray-900 text-white py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+                    >
+                      <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M20.916 9.564a5.223 5.223 0 0 0-2.476 4.4c0 3.032 2.184 4.664 2.476 4.664-.032.128-.384 1.344-1.28 2.656-.768 1.152-1.568 2.304-2.816 2.304-1.248 0-1.632-.736-3.072-.736-1.408 0-1.888.736-3.072.768-1.216.032-2.112-1.248-2.912-2.4C6.112 18.86 4.64 15.068 6.336 12.5c.832-1.248 2.304-2.048 3.904-2.08 1.216-.032 2.336.832 3.072.832.736 0 2.112-1.024 3.552-.864.608.032 2.304.256 3.392 1.888a.113.113 0 0 0-.032.032l-.308.256zM15.776 2.4c.608-.768 1.024-1.824.896-2.88-.864.032-1.92.576-2.528 1.312-.544.64-1.024 1.696-.896 2.688.96.064 1.92-.48 2.528-1.12z"/>
+                      </svg>
+                      Add to Apple Wallet
+                    </button>
+                    <button
+                      data-testid="button-google-wallet"
+                      onClick={() => window.open(`/api/wallet/google/${createdMember.qrToken}`, '_blank')}
+                      className="w-full bg-white hover:bg-gray-50 text-gray-900 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.98] border border-border"
+                    >
+                      <svg className="w-5 h-5 text-blue-600" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
+                      </svg>
+                      Add to Google Wallet
+                    </button>
+                  </div>
                 )}
                 
                 <Button data-testid="button-done" onClick={() => setIsAddOpen(false)} className="w-full rounded-xl bg-primary text-white hover:bg-primary/90 font-bold">
