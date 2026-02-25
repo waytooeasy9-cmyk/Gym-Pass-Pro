@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from "react";
-import { ScanLine, CheckCircle2, XCircle, AlertTriangle, User, CalendarClock, Camera, CameraOff } from "lucide-react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { CheckCircle2, XCircle, AlertTriangle, User, CalendarClock, Camera, CameraOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiRequest } from "@/lib/queryClient";
@@ -27,11 +27,13 @@ export default function Scanner() {
   const [manualToken, setManualToken] = useState("");
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const scannerRef = useRef<any>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const animFrameRef = useRef<number>(0);
   const isProcessingRef = useRef(false);
 
-  const performScan = async (token: string) => {
+  const performScan = useCallback(async (token: string) => {
     if (!token.trim() || isProcessingRef.current) return;
     isProcessingRef.current = true;
     setScanState('scanning');
@@ -62,62 +64,94 @@ export default function Scanner() {
         isProcessingRef.current = false;
       }, 3000);
     }
-  };
+  }, [queryClient]);
 
   const startCamera = async () => {
-    if (scannerRef.current) return;
     setCameraError(null);
-
     try {
-      const { Html5Qrcode } = await import("html5-qrcode");
-      const scannerId = "qr-reader";
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment", width: { ideal: 640 }, height: { ideal: 640 } }
+      });
+      streamRef.current = stream;
 
-      if (!document.getElementById(scannerId)) {
-        setCameraError("Scanner element not ready");
-        return;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
       }
 
-      const html5QrCode = new Html5Qrcode(scannerId);
-      scannerRef.current = html5QrCode;
-
-      await html5QrCode.start(
-        { facingMode: "environment" },
-        {
-          fps: 10,
-          qrbox: { width: 250, height: 250 },
-        },
-        (decodedText: string) => {
-          performScan(decodedText);
-        },
-        () => {}
-      );
-
       setCameraActive(true);
+      startScanning();
     } catch (err: any) {
       setCameraError(err?.message || "Could not access camera. Please allow camera permissions or use manual entry below.");
       setCameraActive(false);
     }
   };
 
-  const stopCamera = async () => {
-    if (scannerRef.current) {
-      try {
-        await scannerRef.current.stop();
-      } catch {}
-      try {
-        scannerRef.current.clear();
-      } catch {}
-      scannerRef.current = null;
+  const startScanning = useCallback(() => {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    if (!video || !canvas) return;
+
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return;
+
+    let jsQR: any = null;
+    import("jsqr").then((mod) => {
+      jsQR = mod.default;
+    }).catch(() => {});
+
+    const tick = () => {
+      if (!video || video.readyState !== video.HAVE_ENOUGH_DATA) {
+        animFrameRef.current = requestAnimationFrame(tick);
+        return;
+      }
+
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      if (jsQR && !isProcessingRef.current) {
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(imageData.data, imageData.width, imageData.height, {
+          inversionAttempts: "dontInvert",
+        });
+        if (code?.data) {
+          performScan(code.data);
+        }
+      }
+
+      animFrameRef.current = requestAnimationFrame(tick);
+    };
+
+    animFrameRef.current = requestAnimationFrame(tick);
+  }, [performScan]);
+
+  const stopCamera = () => {
+    if (animFrameRef.current) {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = 0;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(t => t.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
     }
     setCameraActive(false);
   };
 
   useEffect(() => {
+    if (cameraActive && videoRef.current) {
+      startScanning();
+    }
+  }, [cameraActive, startScanning]);
+
+  useEffect(() => {
     return () => {
-      if (scannerRef.current) {
-        try { scannerRef.current.stop(); } catch {}
-        try { scannerRef.current.clear(); } catch {}
-        scannerRef.current = null;
+      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(t => t.stop());
       }
     };
   }, []);
@@ -138,102 +172,87 @@ export default function Scanner() {
 
       <div className="relative w-full max-w-[400px] mb-6">
         <div className={`relative rounded-3xl border-4 transition-colors duration-300 overflow-hidden
-          ${scanState === 'idle' || scanState === 'scanning' ? 'border-border bg-card/30' : ''}
+          ${scanState === 'idle' || scanState === 'scanning' ? 'border-border bg-black' : ''}
           ${scanState === 'success' ? 'border-success bg-success/10 shadow-[0_0_50px_rgba(34,197,94,0.2)]' : ''}
           ${scanState === 'warning' ? 'border-warning bg-warning/10 shadow-[0_0_50px_rgba(245,158,11,0.2)]' : ''}
           ${scanState === 'error' ? 'border-destructive bg-destructive/10 shadow-[0_0_50px_rgba(243,20,20,0.2)]' : ''}
         `}>
-          
-          <div 
-            id="qr-reader" 
-            ref={containerRef}
-            className="w-full aspect-square"
-            style={{ display: cameraActive ? 'block' : 'none' }}
-          />
+          <div className="w-full aspect-square relative">
+            <video
+              ref={videoRef}
+              className="absolute inset-0 w-full h-full object-cover"
+              playsInline
+              muted
+              style={{ display: cameraActive ? 'block' : 'none' }}
+            />
+            <canvas ref={canvasRef} className="hidden" />
 
-          {!cameraActive && (
-            <div className="w-full aspect-square flex flex-col items-center justify-center">
-              {scanState === 'idle' || scanState === 'scanning' ? (
-                <>
-                  {cameraError ? (
-                    <div className="text-center px-6">
-                      <CameraOff className="w-16 h-16 text-muted-foreground/50 mx-auto mb-4" />
-                      <p className="text-sm text-muted-foreground mb-4">{cameraError}</p>
-                      <Button 
-                        data-testid="button-retry-camera"
-                        onClick={startCamera}
-                        className="bg-primary text-white hover:bg-primary/90 rounded-xl"
-                      >
-                        <Camera className="w-4 h-4 mr-2" />
-                        Try Again
-                      </Button>
-                    </div>
-                  ) : (
-                    <>
-                      <Camera className="w-16 h-16 text-muted-foreground/30 mb-4" />
-                      <Button
-                        data-testid="button-start-camera"
-                        onClick={startCamera}
-                        className="bg-primary text-white hover:bg-primary/90 rounded-xl text-lg px-8 py-6"
-                      >
-                        <Camera className="w-5 h-5 mr-2" />
-                        Open Camera
-                      </Button>
-                    </>
-                  )}
-                </>
-              ) : null}
+            {cameraActive && (scanState === 'idle' || scanState === 'scanning') && (
+              <>
+                <div className="absolute inset-0 pointer-events-none z-10">
+                  <div className="absolute top-1/2 left-[10%] right-[10%] h-[2px] bg-primary shadow-[0_0_15px_3px_rgba(243,20,20,0.6)] animate-scan-line z-20"></div>
+                </div>
+                <div className="absolute top-4 left-4 w-10 h-10 border-t-4 border-l-4 border-white rounded-tl-lg z-10 pointer-events-none"></div>
+                <div className="absolute top-4 right-4 w-10 h-10 border-t-4 border-r-4 border-white rounded-tr-lg z-10 pointer-events-none"></div>
+                <div className="absolute bottom-4 left-4 w-10 h-10 border-b-4 border-l-4 border-white rounded-bl-lg z-10 pointer-events-none"></div>
+                <div className="absolute bottom-4 right-4 w-10 h-10 border-b-4 border-r-4 border-white rounded-br-lg z-10 pointer-events-none"></div>
+              </>
+            )}
 
-              {scanState === 'success' && (
-                <div className="flex flex-col items-center animate-in zoom-in-50 duration-300">
-                  <CheckCircle2 className="w-24 h-24 text-success mb-4" />
-                  <h3 className="text-2xl font-black text-success uppercase tracking-wider" data-testid="text-scan-message">{lastScan?.message}</h3>
-                </div>
-              )}
+            {!cameraActive && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center bg-card">
+                {cameraError ? (
+                  <div className="text-center px-6">
+                    <CameraOff className="w-16 h-16 text-muted-foreground/50 mx-auto mb-4" />
+                    <p className="text-sm text-muted-foreground mb-4">{cameraError}</p>
+                    <Button 
+                      data-testid="button-retry-camera"
+                      onClick={startCamera}
+                      className="bg-primary text-white hover:bg-primary/90 rounded-xl"
+                    >
+                      <Camera className="w-4 h-4 mr-2" />
+                      Try Again
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <Camera className="w-16 h-16 text-muted-foreground/30 mb-4" />
+                    <Button
+                      data-testid="button-start-camera"
+                      onClick={startCamera}
+                      className="bg-primary text-white hover:bg-primary/90 rounded-xl text-lg px-8 py-6"
+                    >
+                      <Camera className="w-5 h-5 mr-2" />
+                      Open Camera
+                    </Button>
+                  </>
+                )}
+              </div>
+            )}
 
-              {scanState === 'warning' && (
-                <div className="flex flex-col items-center animate-in zoom-in-50 duration-300">
-                  <AlertTriangle className="w-24 h-24 text-warning mb-4" />
-                  <h3 className="text-xl font-black text-warning uppercase tracking-wider text-center px-4" data-testid="text-scan-message">{lastScan?.message}</h3>
-                </div>
-              )}
-
-              {scanState === 'error' && (
-                <div className="flex flex-col items-center animate-in zoom-in-50 duration-300">
-                  <XCircle className="w-24 h-24 text-destructive mb-4" />
-                  <h3 className="text-2xl font-black text-destructive uppercase tracking-wider" data-testid="text-scan-message">{lastScan?.message}</h3>
-                </div>
-              )}
-            </div>
-          )}
-
-          {cameraActive && (scanState === 'success' || scanState === 'warning' || scanState === 'error') && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black/70 z-10">
-              {scanState === 'success' && (
-                <div className="flex flex-col items-center animate-in zoom-in-50 duration-300">
-                  <CheckCircle2 className="w-24 h-24 text-success mb-4" />
-                  <h3 className="text-2xl font-black text-success uppercase tracking-wider">{lastScan?.message}</h3>
-                </div>
-              )}
-              {scanState === 'warning' && (
-                <div className="flex flex-col items-center animate-in zoom-in-50 duration-300">
-                  <AlertTriangle className="w-24 h-24 text-warning mb-4" />
-                  <h3 className="text-xl font-black text-warning uppercase tracking-wider text-center px-4">{lastScan?.message}</h3>
-                </div>
-              )}
-              {scanState === 'error' && (
-                <div className="flex flex-col items-center animate-in zoom-in-50 duration-300">
-                  <XCircle className="w-24 h-24 text-destructive mb-4" />
-                  <h3 className="text-2xl font-black text-destructive uppercase tracking-wider">{lastScan?.message}</h3>
-                </div>
-              )}
-            </div>
-          )}
-          
-          <div className="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-white/80 rounded-tl-xl m-4 opacity-50 z-20 pointer-events-none"></div>
-          <div className="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-white/80 rounded-tr-xl m-4 opacity-50 z-20 pointer-events-none"></div>
-          <div className="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-white/80 rounded-bl-xl m-4 opacity-50 z-20 pointer-events-none"></div>
-          <div className="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-white/80 rounded-br-xl m-4 opacity-50 z-20 pointer-events-none"></div>
+            {(scanState === 'success' || scanState === 'warning' || scanState === 'error') && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black/70 z-30">
+                {scanState === 'success' && (
+                  <div className="flex flex-col items-center animate-in zoom-in-50 duration-300">
+                    <CheckCircle2 className="w-24 h-24 text-success mb-4" />
+                    <h3 className="text-2xl font-black text-success uppercase tracking-wider" data-testid="text-scan-message">{lastScan?.message}</h3>
+                  </div>
+                )}
+                {scanState === 'warning' && (
+                  <div className="flex flex-col items-center animate-in zoom-in-50 duration-300">
+                    <AlertTriangle className="w-24 h-24 text-warning mb-4" />
+                    <h3 className="text-xl font-black text-warning uppercase tracking-wider text-center px-4" data-testid="text-scan-message">{lastScan?.message}</h3>
+                  </div>
+                )}
+                {scanState === 'error' && (
+                  <div className="flex flex-col items-center animate-in zoom-in-50 duration-300">
+                    <XCircle className="w-24 h-24 text-destructive mb-4" />
+                    <h3 className="text-2xl font-black text-destructive uppercase tracking-wider" data-testid="text-scan-message">{lastScan?.message}</h3>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         {cameraActive && (

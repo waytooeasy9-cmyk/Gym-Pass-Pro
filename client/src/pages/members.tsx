@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { Search, Filter, MoreHorizontal, CreditCard, UserPlus, Smartphone, Loader2 } from "lucide-react";
+import { Search, Filter, MoreHorizontal, CreditCard, UserPlus, Smartphone, Loader2, QrCode, ExternalLink, Eye } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useLocation } from "wouter";
 import QRCode from "react-qr-code";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -15,6 +17,7 @@ type MemberWithPlan = Member & { plan: Plan | null };
 
 export default function Members() {
   const queryClient = useQueryClient();
+  const [, navigate] = useLocation();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [step, setStep] = useState(1);
   const [createdMember, setCreatedMember] = useState<Member | null>(null);
@@ -293,9 +296,27 @@ export default function Members() {
                         )}
                       </td>
                       <td className="px-6 py-4 text-right">
-                        <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground rounded-lg h-8 w-8">
-                          <MoreHorizontal className="w-4 h-4" />
-                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground rounded-lg h-8 w-8">
+                              <MoreHorizontal className="w-4 h-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => navigate(`/pass/${member.qrToken}`)}>
+                              <Eye className="w-4 h-4 mr-2" />
+                              View Pass
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => { navigator.clipboard.writeText(member.qrToken); }}>
+                              <QrCode className="w-4 h-4 mr-2" />
+                              Copy QR Token
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => window.open(`/pass/${member.qrToken}`, '_blank')}>
+                              <ExternalLink className="w-4 h-4 mr-2" />
+                              Open Pass in New Tab
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </td>
                     </tr>
                   ))
