@@ -62,6 +62,41 @@ export async function registerRoutes(
     res.json(member);
   });
 
+  app.post("/api/members/:id/payment", async (req, res) => {
+    const { amount, nextPaymentDate } = req.body;
+    if (!amount) return res.status(400).json({ message: "amount is required (in cents)" });
+
+    const now = new Date();
+    const updateData: Record<string, any> = {
+      lastPaymentDate: now,
+      lastPaymentAmount: parseInt(amount),
+    };
+
+    if (nextPaymentDate) {
+      updateData.nextPaymentDate = new Date(nextPaymentDate);
+    }
+
+    const member = await storage.updateMember(req.params.id, updateData);
+    if (!member) return res.status(404).json({ message: "Member not found" });
+
+    if (isHighLevelConfigured() && member.highlevelContactId) {
+      try {
+        const memberWithPlan = await storage.getMember(member.id);
+        if (memberWithPlan) {
+          const host = req.get("host") || "localhost";
+          const protocol = req.protocol;
+          const passUrl = `${protocol}://${host}/pass/${member.qrToken}`;
+          await syncMemberToHighLevel(memberWithPlan, passUrl);
+        }
+      } catch (hlErr) {
+        console.error("[HighLevel] Payment sync failed:", hlErr);
+      }
+    }
+
+    const updated = await storage.getMember(member.id);
+    res.json(updated ?? member);
+  });
+
   app.post("/api/scan", async (req, res) => {
     const { qrToken } = req.body;
     if (!qrToken) return res.status(400).json({ message: "qrToken required" });
@@ -127,6 +162,9 @@ export async function registerRoutes(
       planName: member.plan?.name ?? "Unknown",
       status: member.status,
       sessionsRemaining: member.sessionsRemaining,
+      lastPaymentDate: member.lastPaymentDate,
+      nextPaymentDate: member.nextPaymentDate,
+      lastPaymentAmount: member.lastPaymentAmount,
     });
   });
 

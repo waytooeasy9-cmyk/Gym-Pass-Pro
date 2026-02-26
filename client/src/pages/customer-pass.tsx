@@ -12,6 +12,9 @@ type PassData = {
   planName: string;
   status: string;
   sessionsRemaining: number | null;
+  lastPaymentDate: string | null;
+  nextPaymentDate: string | null;
+  lastPaymentAmount: number | null;
 };
 
 function AppleWalletIcon({ className }: { className?: string }) {
@@ -31,9 +34,10 @@ function GoogleWalletIcon({ className }: { className?: string }) {
 }
 
 function WalletPassCard({ pass }: { pass: PassData }) {
-  const renewalDate = new Date();
-  renewalDate.setFullYear(renewalDate.getFullYear() + 1);
-  const renewalFormatted = new Intl.DateTimeFormat('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }).format(renewalDate);
+  const renewalDate = pass.nextPaymentDate ? new Date(pass.nextPaymentDate) : null;
+  const renewalFormatted = renewalDate
+    ? new Intl.DateTimeFormat('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }).format(renewalDate)
+    : "—";
 
   const statusLabel = pass.status === "active" ? "Active" 
     : pass.status === "grace" ? "Grace Period"
@@ -60,7 +64,7 @@ function WalletPassCard({ pass }: { pass: PassData }) {
           </div>
         </div>
         <div className="text-right">
-          <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Renewal Date</p>
+          <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Next Payment</p>
           <p className="text-lg font-black text-black">{renewalFormatted}</p>
         </div>
       </div>

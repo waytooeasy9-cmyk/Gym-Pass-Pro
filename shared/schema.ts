@@ -33,6 +33,9 @@ export const members = pgTable("members", {
   status: memberStatusEnum("status").notNull().default("active"),
   qrToken: text("qr_token").notNull().unique(),
   sessionsRemaining: integer("sessions_remaining"),
+  lastPaymentDate: timestamp("last_payment_date"),
+  nextPaymentDate: timestamp("next_payment_date"),
+  lastPaymentAmount: integer("last_payment_amount"),
   stripeCustomerId: text("stripe_customer_id"),
   highlevelContactId: text("highlevel_contact_id"),
   joinDate: timestamp("join_date").notNull().defaultNow(),
@@ -54,6 +57,9 @@ export const insertMemberSchema = createInsertSchema(members).omit({
   stripeCustomerId: true,
   highlevelContactId: true,
   sessionsRemaining: true,
+  lastPaymentDate: true,
+  nextPaymentDate: true,
+  lastPaymentAmount: true,
 });
 export const insertScanSchema = createInsertSchema(scans).omit({ id: true, scannedAt: true });
 

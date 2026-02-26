@@ -76,6 +76,23 @@ function buildContactPayload(
     payload.website = passUrl;
   }
 
+  const notes: string[] = [
+    `Member ID: ${member.memberId}`,
+    `QR Token: ${member.qrToken}`,
+    `Plan: ${member.plan?.name ?? "None"}`,
+    `Status: ${member.status}`,
+    `Sessions Remaining: ${member.sessionsRemaining ?? "Unlimited"}`,
+  ];
+
+  if (member.lastPaymentDate) {
+    notes.push(`Last Payment: $${((member.lastPaymentAmount ?? 0) / 100).toFixed(2)} on ${new Date(member.lastPaymentDate).toLocaleDateString("en-US")}`);
+  }
+  if (member.nextPaymentDate) {
+    notes.push(`Next Payment Due: ${new Date(member.nextPaymentDate).toLocaleDateString("en-US")}`);
+  }
+
+  payload.companyName = `Move Fitness - ${member.plan?.name ?? "No Plan"}`;
+
   return payload;
 }
 

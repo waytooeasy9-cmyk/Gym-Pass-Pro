@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Search, Filter, MoreHorizontal, CreditCard, UserPlus, Smartphone, Loader2, QrCode, Eye, RefreshCw, Upload } from "lucide-react";
+import { Search, Filter, MoreHorizontal, CreditCard, UserPlus, Smartphone, Loader2, QrCode, Eye, RefreshCw, Upload, DollarSign, CalendarClock } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
@@ -68,6 +68,41 @@ export default function Members() {
       toast({ title: "Sync Failed", description: err.message, variant: "destructive" });
     },
   });
+
+  const [paymentMember, setPaymentMember] = useState<MemberWithPlan | null>(null);
+  const [isPaymentOpen, setIsPaymentOpen] = useState(false);
+
+  const recordPayment = useMutation({
+    mutationFn: async (data: { memberId: string; amount: number; nextPaymentDate?: string }) => {
+      const res = await apiRequest("POST", `/api/members/${data.memberId}/payment`, {
+        amount: data.amount,
+        nextPaymentDate: data.nextPaymentDate,
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Payment Recorded", description: "Payment info updated and synced." });
+      queryClient.invalidateQueries({ queryKey: ["/api/members"] });
+      setIsPaymentOpen(false);
+      setPaymentMember(null);
+    },
+    onError: (err: any) => {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const handleRecordPayment = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!paymentMember) return;
+    const formData = new FormData(e.currentTarget);
+    const amountDollars = parseFloat(formData.get("amount") as string);
+    const nextDate = formData.get("nextPaymentDate") as string;
+    recordPayment.mutate({
+      memberId: paymentMember.id,
+      amount: Math.round(amountDollars * 100),
+      nextPaymentDate: nextDate || undefined,
+    });
+  };
 
   const createMember = useMutation({
     mutationFn: async (data: { firstName: string; lastName: string; email: string; phone: string; planId: string; status: string }) => {
@@ -300,13 +335,15 @@ export default function Members() {
                   <th className="px-6 py-4 font-semibold tracking-wider">Status</th>
                   <th className="px-6 py-4 font-semibold tracking-wider">Plan</th>
                   <th className="px-6 py-4 font-semibold tracking-wider">Sessions</th>
+                  <th className="px-6 py-4 font-semibold tracking-wider">Last Payment</th>
+                  <th className="px-6 py-4 font-semibold tracking-wider">Next Payment</th>
                   <th className="px-6 py-4 font-semibold tracking-wider text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/30">
                 {filtered.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-6 py-12 text-center text-muted-foreground">
+                    <td colSpan={7} className="px-6 py-12 text-center text-muted-foreground">
                       {search ? "No members match your search." : "No members yet. Click 'Add Member' to get started."}
                     </td>
                   </tr>
@@ -347,6 +384,26 @@ export default function Members() {
                           <span className="text-xs text-muted-foreground/60">—</span>
                         )}
                       </td>
+                      <td className="px-6 py-4 text-muted-foreground">
+                        {member.lastPaymentDate ? (
+                          <div>
+                            <div className="font-medium text-foreground">${((member.lastPaymentAmount ?? 0) / 100).toFixed(2)}</div>
+                            <div className="text-xs mt-0.5">{new Date(member.lastPaymentDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</div>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground/60">No payments</span>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 text-muted-foreground">
+                        {member.nextPaymentDate ? (
+                          <div className="flex items-center">
+                            <CalendarClock className="w-3.5 h-3.5 mr-2 opacity-50" />
+                            {new Date(member.nextPaymentDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground/60">—</span>
+                        )}
+                      </td>
                       <td className="px-6 py-4 text-right">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
@@ -362,6 +419,11 @@ export default function Members() {
                             <DropdownMenuItem onClick={() => { navigator.clipboard.writeText(member.qrToken); }}>
                               <QrCode className="w-4 h-4 mr-2" />
                               Copy QR Token
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onClick={() => { setPaymentMember(member); setIsPaymentOpen(true); }}>
+                              <DollarSign className="w-4 h-4 mr-2" />
+                              Record Payment
                             </DropdownMenuItem>
                             {hlStatus?.configured && (
                               <>
@@ -390,6 +452,57 @@ export default function Members() {
           <span data-testid="text-member-count">Showing {filtered.length} of {members.length} members</span>
         </div>
       </Card>
+
+      <Dialog open={isPaymentOpen} onOpenChange={(open) => { setIsPaymentOpen(open); if (!open) setPaymentMember(null); }}>
+        <DialogContent className="sm:max-w-[400px] rounded-2xl">
+          <form onSubmit={handleRecordPayment}>
+            <DialogHeader>
+              <DialogTitle className="text-xl font-black uppercase tracking-tight">Record Payment</DialogTitle>
+              <DialogDescription>
+                {paymentMember && `Recording payment for ${paymentMember.firstName} ${paymentMember.lastName}`}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4 py-4">
+              <div className="grid gap-2">
+                <Label htmlFor="pay-amount">Amount ($)</Label>
+                <Input
+                  data-testid="input-payment-amount"
+                  id="pay-amount"
+                  name="amount"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  defaultValue={paymentMember?.plan ? (paymentMember.plan.price / 100).toFixed(2) : ""}
+                  required
+                  className="rounded-xl"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="pay-next-date">Next Payment Date</Label>
+                <Input
+                  data-testid="input-next-payment-date"
+                  id="pay-next-date"
+                  name="nextPaymentDate"
+                  type="date"
+                  className="rounded-xl"
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button
+                data-testid="button-submit-payment"
+                type="submit"
+                className="w-full bg-primary text-white hover:bg-primary/90 rounded-xl"
+                disabled={recordPayment.isPending}
+              >
+                {recordPayment.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <DollarSign className="w-4 h-4 mr-2" />}
+                Record Payment
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
