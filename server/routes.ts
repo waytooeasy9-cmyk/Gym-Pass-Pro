@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertMemberSchema } from "@shared/schema";
 import { z } from "zod";
+import { syncMemberToHighLevel, isConfigured as isHighLevelConfigured } from "./highlevel";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -29,7 +30,24 @@ export async function registerRoutes(
     try {
       const data = insertMemberSchema.parse(req.body);
       const member = await storage.createMember(data);
-      res.status(201).json(member);
+
+      if (isHighLevelConfigured()) {
+        try {
+          const memberWithPlan = await storage.getMember(member.id);
+          if (memberWithPlan) {
+            const host = req.get("host") || "localhost";
+            const protocol = req.protocol;
+            const passUrl = `${protocol}://${host}/pass/${member.qrToken}`;
+            const { contactId } = await syncMemberToHighLevel(memberWithPlan, passUrl);
+            await storage.updateMember(member.id, { highlevelContactId: contactId });
+          }
+        } catch (hlErr) {
+          console.error("[HighLevel] Auto-sync failed:", hlErr);
+        }
+      }
+
+      const updated = await storage.getMember(member.id);
+      res.status(201).json(updated ?? member);
     } catch (err) {
       if (err instanceof z.ZodError) {
         return res.status(400).json({ message: "Invalid data", errors: err.errors });
@@ -120,6 +138,56 @@ export async function registerRoutes(
   app.get("/api/scans/recent", async (_req, res) => {
     const recent = await storage.getRecentScans(20);
     res.json(recent);
+  });
+
+  app.get("/api/highlevel/status", async (_req, res) => {
+    res.json({ configured: isHighLevelConfigured() });
+  });
+
+  app.post("/api/highlevel/sync/:memberId", async (req, res) => {
+    if (!isHighLevelConfigured()) {
+      return res.status(400).json({ message: "HighLevel is not configured" });
+    }
+
+    const member = await storage.getMember(req.params.memberId);
+    if (!member) return res.status(404).json({ message: "Member not found" });
+
+    try {
+      const host = req.get("host") || "localhost";
+      const protocol = req.protocol;
+      const passUrl = `${protocol}://${host}/pass/${member.qrToken}`;
+      const { contactId, action } = await syncMemberToHighLevel(member, passUrl);
+      await storage.updateMember(member.id, { highlevelContactId: contactId });
+      res.json({ message: `Contact ${action} in HighLevel`, contactId });
+    } catch (err: any) {
+      console.error("[HighLevel] Sync error:", err);
+      res.status(500).json({ message: err.message || "Failed to sync with HighLevel" });
+    }
+  });
+
+  app.post("/api/highlevel/sync-all", async (req, res) => {
+    if (!isHighLevelConfigured()) {
+      return res.status(400).json({ message: "HighLevel is not configured" });
+    }
+
+    const members = await storage.getMembers();
+    const results = { synced: 0, failed: 0, errors: [] as string[] };
+
+    for (const member of members) {
+      try {
+        const host = req.get("host") || "localhost";
+        const protocol = req.protocol;
+        const passUrl = `${protocol}://${host}/pass/${member.qrToken}`;
+        const { contactId } = await syncMemberToHighLevel(member, passUrl);
+        await storage.updateMember(member.id, { highlevelContactId: contactId });
+        results.synced++;
+      } catch (err: any) {
+        results.failed++;
+        results.errors.push(`${member.firstName} ${member.lastName}: ${err.message}`);
+      }
+    }
+
+    res.json(results);
   });
 
   app.get("/api/wallet/apple/:qrToken", async (req, res) => {

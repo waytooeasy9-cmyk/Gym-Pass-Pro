@@ -7,13 +7,15 @@ A production-ready gym membership management app with QR code scanning, member m
 - **Frontend:** React + Vite + TailwindCSS + shadcn/ui + wouter routing
 - **Backend:** Express.js API server
 - **Database:** PostgreSQL with Drizzle ORM
-- **QR Scanning:** html5-qrcode (camera-based) + react-qr-code (generation)
+- **QR Scanning:** jsqr (camera frame analysis) + react-qr-code (generation)
+- **CRM:** HighLevel v2 API (contact sync)
 
 ## Key Files
 - `shared/schema.ts` - Data model (plans, members, scans)
 - `server/routes.ts` - API routes (all prefixed with /api)
 - `server/storage.ts` - Database CRUD operations
 - `server/db.ts` - Database connection
+- `server/highlevel.ts` - HighLevel CRM API integration
 - `client/src/App.tsx` - Frontend routing
 - `client/src/components/layout.tsx` - Admin sidebar/nav layout
 - `client/src/pages/dashboard.tsx` - KPI dashboard with charts
@@ -32,9 +34,11 @@ A production-ready gym membership management app with QR code scanning, member m
 - Semi Private: 8 sessions ($250), 12 sessions ($380)
 - Private: 8 sessions ($450), 12 sessions ($650)
 
+## Integrations
+- **HighLevel CRM** - ACTIVE. API key stored as HIGHLEVEL_API_KEY secret. Auto-syncs on member creation. Manual sync per-member or bulk from Members page. Sends: name, email, phone, member ID, QR token, plan, status, sessions remaining, digital pass URL. API: server/highlevel.ts
+
 ## Pending Integrations
 - **Stripe** - User dismissed the Replit Stripe connector. When ready, either re-propose the integration or ask for Stripe API keys to store as secrets.
-- **HighLevel CRM** - No Replit integration available. Will need user's HighLevel API key stored as a secret when ready.
 - **Apple Wallet** - API endpoint at `/api/wallet/apple/:qrToken` ready. Needs: APPLE_WALLET_PASS_TYPE_ID, APPLE_WALLET_TEAM_ID, APPLE_WALLET_CERT, APPLE_WALLET_KEY
 - **Google Wallet** - API endpoint at `/api/wallet/google/:qrToken` ready. Needs: GOOGLE_WALLET_ISSUER_ID, GOOGLE_WALLET_SERVICE_ACCOUNT_KEY
 

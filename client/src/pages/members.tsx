@@ -1,13 +1,14 @@
 import { useState } from "react";
-import { Search, Filter, MoreHorizontal, CreditCard, UserPlus, Smartphone, Loader2, QrCode, ExternalLink, Eye } from "lucide-react";
+import { Search, Filter, MoreHorizontal, CreditCard, UserPlus, Smartphone, Loader2, QrCode, Eye, RefreshCw, Upload } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useLocation } from "wouter";
+import { useToast } from "@/hooks/use-toast";
 import QRCode from "react-qr-code";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -29,6 +30,43 @@ export default function Members() {
 
   const { data: plans = [] } = useQuery<Plan[]>({
     queryKey: ["/api/plans"],
+  });
+
+  const { toast } = useToast();
+
+  const { data: hlStatus } = useQuery<{ configured: boolean }>({
+    queryKey: ["/api/highlevel/status"],
+  });
+
+  const syncToHL = useMutation({
+    mutationFn: async (memberId: string) => {
+      const res = await apiRequest("POST", `/api/highlevel/sync/${memberId}`);
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      toast({ title: "Synced to HighLevel", description: data.message });
+      queryClient.invalidateQueries({ queryKey: ["/api/members"] });
+    },
+    onError: (err: any) => {
+      toast({ title: "Sync Failed", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const syncAllToHL = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/highlevel/sync-all");
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      toast({
+        title: "Bulk Sync Complete",
+        description: `${data.synced} synced, ${data.failed} failed`,
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/members"] });
+    },
+    onError: (err: any) => {
+      toast({ title: "Sync Failed", description: err.message, variant: "destructive" });
+    },
   });
 
   const createMember = useMutation({
@@ -91,7 +129,20 @@ export default function Members() {
           <p className="text-muted-foreground mt-1">Manage users, passes, and billing.</p>
         </div>
         
-        <Dialog open={isAddOpen} onOpenChange={resetForm}>
+        <div className="flex items-center gap-2">
+          {hlStatus?.configured && (
+            <Button
+              data-testid="button-sync-all-highlevel"
+              variant="outline"
+              className="rounded-xl h-10 px-4"
+              onClick={() => syncAllToHL.mutate()}
+              disabled={syncAllToHL.isPending}
+            >
+              {syncAllToHL.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}
+              Sync All to HighLevel
+            </Button>
+          )}
+          <Dialog open={isAddOpen} onOpenChange={resetForm}>
           <DialogTrigger asChild>
             <Button data-testid="button-add-member" className="bg-primary hover:bg-primary/90 text-white font-bold rounded-xl h-10 px-6">
               <UserPlus className="w-4 h-4 mr-2" />
@@ -218,6 +269,7 @@ export default function Members() {
             )}
           </DialogContent>
         </Dialog>
+        </div>
       </div>
 
       <Card className="bg-card/50 border-border/50 backdrop-blur-sm overflow-hidden">
@@ -311,6 +363,18 @@ export default function Members() {
                               <QrCode className="w-4 h-4 mr-2" />
                               Copy QR Token
                             </DropdownMenuItem>
+                            {hlStatus?.configured && (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  onClick={() => syncToHL.mutate(member.id)}
+                                  disabled={syncToHL.isPending}
+                                >
+                                  <RefreshCw className={`w-4 h-4 mr-2 ${syncToHL.isPending ? 'animate-spin' : ''}`} />
+                                  {member.highlevelContactId ? "Re-sync to HighLevel" : "Sync to HighLevel"}
+                                </DropdownMenuItem>
+                              </>
+                            )}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </td>
