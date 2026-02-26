@@ -49,3 +49,8 @@ outputType = "webview"
 [agent]
 stack = "MOCKUP_JS"
 mockupState = "FULLSTACK"
+
+[userenv]
+
+[userenv.shared]
+HIGHLEVEL_LOCATION_ID = "FaarxntFllVOLQGWXUUV"

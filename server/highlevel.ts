@@ -12,6 +12,12 @@ function getHeaders() {
   };
 }
 
+function getLocationId(): string {
+  const id = process.env.HIGHLEVEL_LOCATION_ID;
+  if (!id) throw new Error("HIGHLEVEL_LOCATION_ID is not configured");
+  return id;
+}
+
 type HighLevelContact = {
   id: string;
   email: string;
@@ -27,8 +33,9 @@ type HighLevelSearchResponse = {
 };
 
 export async function findContactByEmail(email: string): Promise<HighLevelContact | null> {
+  const locationId = getLocationId();
   const res = await fetch(
-    `${BASE_URL}/contacts/search/duplicate?email=${encodeURIComponent(email)}`,
+    `${BASE_URL}/contacts/search/duplicate?locationId=${locationId}&email=${encodeURIComponent(email)}`,
     { method: "GET", headers: getHeaders() }
   );
 
@@ -56,6 +63,7 @@ function buildContactPayload(
   ];
 
   const payload: Record<string, any> = {
+    locationId: getLocationId(),
     email: member.email,
     phone: member.phone,
     firstName: member.firstName,
