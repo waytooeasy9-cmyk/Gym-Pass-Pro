@@ -4,6 +4,9 @@ import { storage } from "./storage";
 import { insertMemberSchema } from "@shared/schema";
 import { z } from "zod";
 import { syncMemberToHighLevel, isConfigured as isHighLevelConfigured } from "./highlevel";
+import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClient";
+import { db } from "./db";
+import { sql } from "drizzle-orm";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -260,6 +263,178 @@ export async function registerRoutes(
     }
 
     res.status(501).json({ message: "Google Wallet pass generation pending service account configuration" });
+  });
+
+  app.get("/api/stripe/publishable-key", async (_req, res) => {
+    try {
+      const key = await getStripePublishableKey();
+      res.json({ publishableKey: key });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/stripe/products", async (_req, res) => {
+    try {
+      const result = await db.execute(sql`
+        SELECT 
+          p.id as product_id,
+          p.name as product_name,
+          p.description as product_description,
+          p.active as product_active,
+          p.metadata as product_metadata,
+          pr.id as price_id,
+          pr.unit_amount,
+          pr.currency,
+          pr.recurring,
+          pr.active as price_active
+        FROM stripe.products p
+        LEFT JOIN stripe.prices pr ON pr.product = p.id AND pr.active = true
+        WHERE p.active = true
+        ORDER BY p.name, pr.unit_amount
+      `);
+
+      const productsMap = new Map<string, any>();
+      for (const row of result.rows) {
+        const r = row as any;
+        if (!productsMap.has(r.product_id)) {
+          productsMap.set(r.product_id, {
+            id: r.product_id,
+            name: r.product_name,
+            description: r.product_description,
+            metadata: r.product_metadata,
+            prices: [],
+          });
+        }
+        if (r.price_id) {
+          productsMap.get(r.product_id).prices.push({
+            id: r.price_id,
+            unit_amount: r.unit_amount,
+            currency: r.currency,
+            recurring: r.recurring,
+          });
+        }
+      }
+
+      res.json(Array.from(productsMap.values()));
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/stripe/checkout", async (req, res) => {
+    try {
+      const { priceId, memberId } = req.body;
+      if (!priceId) return res.status(400).json({ message: "priceId is required" });
+
+      const stripe = await getUncachableStripeClient();
+
+      let customerEmail: string | undefined;
+      let memberRecord: any = null;
+
+      if (memberId) {
+        memberRecord = await storage.getMember(memberId);
+        if (memberRecord) {
+          customerEmail = memberRecord.email;
+
+          if (memberRecord.stripeCustomerId) {
+            const session = await stripe.checkout.sessions.create({
+              customer: memberRecord.stripeCustomerId,
+              line_items: [{ price: priceId, quantity: 1 }],
+              mode: "payment",
+              success_url: `${req.protocol}://${req.get("host")}/pass/${memberRecord.qrToken}?payment=success`,
+              cancel_url: `${req.protocol}://${req.get("host")}/pass/${memberRecord.qrToken}?payment=cancelled`,
+              metadata: { memberId: memberRecord.id },
+            });
+            return res.json({ url: session.url });
+          }
+        }
+      }
+
+      const sessionParams: any = {
+        line_items: [{ price: priceId, quantity: 1 }],
+        mode: "payment",
+        success_url: `${req.protocol}://${req.get("host")}${memberRecord ? `/pass/${memberRecord.qrToken}?payment=success` : "/?payment=success"}`,
+        cancel_url: `${req.protocol}://${req.get("host")}${memberRecord ? `/pass/${memberRecord.qrToken}?payment=cancelled` : "/?payment=cancelled"}`,
+        metadata: memberId ? { memberId } : {},
+      };
+
+      if (customerEmail) {
+        sessionParams.customer_email = customerEmail;
+      }
+
+      const session = await stripe.checkout.sessions.create(sessionParams);
+      res.json({ url: session.url });
+    } catch (err: any) {
+      console.error("[Stripe] Checkout error:", err);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/stripe/create-customer", async (req, res) => {
+    try {
+      const { memberId } = req.body;
+      if (!memberId) return res.status(400).json({ message: "memberId is required" });
+
+      const member = await storage.getMember(memberId);
+      if (!member) return res.status(404).json({ message: "Member not found" });
+
+      if (member.stripeCustomerId) {
+        return res.json({ customerId: member.stripeCustomerId });
+      }
+
+      const stripe = await getUncachableStripeClient();
+      const customer = await stripe.customers.create({
+        email: member.email,
+        name: `${member.firstName} ${member.lastName}`,
+        phone: member.phone,
+        metadata: { memberId: member.id, memberNumber: member.memberId },
+      });
+
+      await storage.updateMember(member.id, { stripeCustomerId: customer.id });
+      res.json({ customerId: customer.id });
+    } catch (err: any) {
+      console.error("[Stripe] Create customer error:", err);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/stripe/send-payment-link", async (req, res) => {
+    try {
+      const { memberId, priceId } = req.body;
+      if (!memberId || !priceId) {
+        return res.status(400).json({ message: "memberId and priceId are required" });
+      }
+
+      const member = await storage.getMember(memberId);
+      if (!member) return res.status(404).json({ message: "Member not found" });
+
+      const stripe = await getUncachableStripeClient();
+
+      if (!member.stripeCustomerId) {
+        const customer = await stripe.customers.create({
+          email: member.email,
+          name: `${member.firstName} ${member.lastName}`,
+          phone: member.phone,
+          metadata: { memberId: member.id, memberNumber: member.memberId },
+        });
+        await storage.updateMember(member.id, { stripeCustomerId: customer.id });
+      }
+
+      const session = await stripe.checkout.sessions.create({
+        customer_email: member.email,
+        line_items: [{ price: priceId, quantity: 1 }],
+        mode: "payment",
+        success_url: `${req.protocol}://${req.get("host")}/pass/${member.qrToken}?payment=success`,
+        cancel_url: `${req.protocol}://${req.get("host")}/pass/${member.qrToken}?payment=cancelled`,
+        metadata: { memberId: member.id },
+      });
+
+      res.json({ url: session.url, checkoutUrl: session.url });
+    } catch (err: any) {
+      console.error("[Stripe] Payment link error:", err);
+      res.status(500).json({ message: err.message });
+    }
   });
 
   return httpServer;

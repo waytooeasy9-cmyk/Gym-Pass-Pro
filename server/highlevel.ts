@@ -104,10 +104,11 @@ export async function createOrUpdateContact(
   const payload = buildContactPayload(member, passUrl);
 
   if (existing) {
+    const { locationId, ...updatePayload } = payload;
     const res = await fetch(`${BASE_URL}/contacts/${existing.id}`, {
       method: "PUT",
       headers: getHeaders(),
-      body: JSON.stringify(payload),
+      body: JSON.stringify(updatePayload),
     });
 
     if (!res.ok) {

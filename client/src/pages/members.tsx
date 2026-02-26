@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Search, Filter, MoreHorizontal, CreditCard, UserPlus, Smartphone, Loader2, QrCode, Eye, RefreshCw, Upload, DollarSign, CalendarClock } from "lucide-react";
+import { Search, Filter, MoreHorizontal, CreditCard, UserPlus, Smartphone, Loader2, QrCode, Eye, RefreshCw, Upload, DollarSign, CalendarClock, ExternalLink } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
@@ -36,6 +36,32 @@ export default function Members() {
 
   const { data: hlStatus } = useQuery<{ configured: boolean }>({
     queryKey: ["/api/highlevel/status"],
+  });
+
+  type StripeProduct = {
+    id: string;
+    name: string;
+    prices: { id: string; unit_amount: number; currency: string }[];
+  };
+
+  const { data: stripeProducts = [] } = useQuery<StripeProduct[]>({
+    queryKey: ["/api/stripe/products"],
+  });
+
+  const sendPaymentLink = useMutation({
+    mutationFn: async ({ memberId, priceId }: { memberId: string; priceId: string }) => {
+      const res = await apiRequest("POST", "/api/stripe/send-payment-link", { memberId, priceId });
+      return res.json();
+    },
+    onSuccess: (data: { checkoutUrl: string }) => {
+      if (data.checkoutUrl) {
+        navigator.clipboard.writeText(data.checkoutUrl);
+        toast({ title: "Payment Link Created", description: "Checkout link copied to clipboard. Share it with the member." });
+      }
+    },
+    onError: (err: any) => {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    },
   });
 
   const syncToHL = useMutation({
@@ -425,6 +451,23 @@ export default function Members() {
                               <DollarSign className="w-4 h-4 mr-2" />
                               Record Payment
                             </DropdownMenuItem>
+                            {stripeProducts.length > 0 && (() => {
+                              const matchingProduct = stripeProducts.find(
+                                (p) => p.name === member.plan?.name
+                              );
+                              const price = matchingProduct?.prices?.[0];
+                              if (!price) return null;
+                              return (
+                                <DropdownMenuItem
+                                  data-testid={`button-send-payment-${member.id}`}
+                                  onClick={() => sendPaymentLink.mutate({ memberId: member.id, priceId: price.id })}
+                                  disabled={sendPaymentLink.isPending}
+                                >
+                                  <ExternalLink className="w-4 h-4 mr-2" />
+                                  Copy Payment Link
+                                </DropdownMenuItem>
+                              );
+                            })()}
                             {hlStatus?.configured && (
                               <>
                                 <DropdownMenuSeparator />

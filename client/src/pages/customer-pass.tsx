@@ -1,8 +1,10 @@
-import { ArrowLeft, Dumbbell, Loader2, Wallet } from "lucide-react";
+import { ArrowLeft, Dumbbell, Loader2, Wallet, CreditCard, CheckCircle2 } from "lucide-react";
 import { Link, useParams } from "wouter";
 import QRCode from "react-qr-code";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { apiRequest } from "@/lib/queryClient";
+import { useState, useEffect } from "react";
 
 type PassData = {
   firstName: string;
@@ -117,12 +119,44 @@ function WalletPassCard({ pass }: { pass: PassData }) {
   );
 }
 
+type StripeProduct = {
+  id: string;
+  name: string;
+  description: string | null;
+  metadata: any;
+  prices: { id: string; unit_amount: number; currency: string; recurring: any }[];
+};
+
 export default function CustomerPass() {
   const params = useParams<{ token: string }>();
+  const [paymentSuccess, setPaymentSuccess] = useState(false);
+
+  useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get("payment") === "success") {
+      setPaymentSuccess(true);
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, []);
 
   const { data: pass, isLoading, error } = useQuery<PassData>({
     queryKey: [`/api/pass/${params.token}`],
     enabled: !!params.token,
+  });
+
+  const { data: stripeProducts = [] } = useQuery<StripeProduct[]>({
+    queryKey: ["/api/stripe/products"],
+    enabled: !!params.token,
+  });
+
+  const checkout = useMutation({
+    mutationFn: async (priceId: string) => {
+      const res = await apiRequest("POST", "/api/stripe/checkout", { priceId });
+      return res.json();
+    },
+    onSuccess: (data: { url: string }) => {
+      if (data.url) window.location.href = data.url;
+    },
   });
 
   if (!params.token) {
@@ -193,11 +227,65 @@ export default function CustomerPass() {
           </button>
         </div>
 
-        <div className="w-full max-w-[380px] mt-6">
-          <button className="w-full bg-primary hover:bg-primary/90 text-white py-4 rounded-xl font-bold text-lg flex items-center justify-center transition-transform active:scale-95 shadow-[0_10px_30px_rgba(243,20,20,0.3)]">
-            Refer a Friend
-          </button>
-        </div>
+        {paymentSuccess && (
+          <div className="w-full max-w-[380px] mt-4 bg-green-50 border border-green-200 rounded-xl p-4 flex items-center gap-3">
+            <CheckCircle2 className="w-6 h-6 text-green-600 shrink-0" />
+            <div>
+              <p className="font-bold text-green-900 text-sm">Payment Successful!</p>
+              <p className="text-green-700 text-xs">Your payment has been processed.</p>
+            </div>
+          </div>
+        )}
+
+        {pass.status === "past_due" && pass.planName && stripeProducts.length > 0 && (() => {
+          const matchingProduct = stripeProducts.find(
+            (p) => p.name === pass.planName
+          );
+          const price = matchingProduct?.prices?.[0];
+          if (!price) return null;
+          return (
+            <div className="w-full max-w-[380px] mt-4">
+              <button
+                data-testid="button-pay-now"
+                onClick={() => checkout.mutate(price.id)}
+                disabled={checkout.isPending}
+                className="w-full bg-primary hover:bg-primary/90 text-white py-4 rounded-xl font-bold text-lg flex items-center justify-center gap-2 transition-transform active:scale-95 shadow-[0_10px_30px_rgba(243,20,20,0.3)] disabled:opacity-50"
+              >
+                {checkout.isPending ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  <CreditCard className="w-5 h-5" />
+                )}
+                Pay Now — ${(price.unit_amount / 100).toFixed(2)}
+              </button>
+            </div>
+          );
+        })()}
+
+        {pass.status !== "past_due" && stripeProducts.length > 0 && (() => {
+          const matchingProduct = stripeProducts.find(
+            (p) => p.name === pass.planName
+          );
+          const price = matchingProduct?.prices?.[0];
+          if (!price) return null;
+          return (
+            <div className="w-full max-w-[380px] mt-4">
+              <button
+                data-testid="button-make-payment"
+                onClick={() => checkout.mutate(price.id)}
+                disabled={checkout.isPending}
+                className="w-full bg-gray-900 hover:bg-gray-800 text-white py-3.5 rounded-xl font-semibold text-base flex items-center justify-center gap-2 transition-all active:scale-[0.98] shadow-lg disabled:opacity-50"
+              >
+                {checkout.isPending ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  <CreditCard className="w-5 h-5" />
+                )}
+                Make a Payment — ${(price.unit_amount / 100).toFixed(2)}
+              </button>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );
