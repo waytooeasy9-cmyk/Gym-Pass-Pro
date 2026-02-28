@@ -125,6 +125,12 @@ export async function registerRoutes(
     } else if (member.status === "cancelled") {
       result = "error";
       message = "MEMBERSHIP CANCELLED";
+    } else if (member.status === "inactive") {
+      result = "error";
+      message = "MEMBERSHIP INACTIVE";
+    } else if (member.status === "paused") {
+      result = "warning";
+      message = "MEMBERSHIP PAUSED";
     }
 
     if (member.sessionsRemaining !== null && member.sessionsRemaining <= 0 && member.status === "active") {

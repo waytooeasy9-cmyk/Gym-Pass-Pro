@@ -42,12 +42,16 @@ function WalletPassCard({ pass }: { pass: PassData }) {
     : "—";
 
   const statusLabel = pass.status === "active" ? "Active" 
+    : pass.status === "inactive" ? "Inactive"
+    : pass.status === "paused" ? "Paused"
     : pass.status === "grace" ? "Grace Period"
     : pass.status === "past_due" ? "Past Due"
-    : pass.status === "cancelled" ? "Expired" 
+    : pass.status === "cancelled" ? "Cancelled" 
     : pass.status;
 
   const statusColor = pass.status === "active" ? "text-green-600"
+    : pass.status === "inactive" ? "text-gray-500"
+    : pass.status === "paused" ? "text-amber-600"
     : pass.status === "grace" ? "text-amber-600"
     : "text-red-600";
 

@@ -3,7 +3,7 @@ import { pgTable, text, varchar, integer, timestamp, boolean, decimal, pgEnum } 
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const memberStatusEnum = pgEnum("member_status", ["active", "grace", "past_due", "cancelled"]);
+export const memberStatusEnum = pgEnum("member_status", ["active", "inactive", "paused", "grace", "past_due", "cancelled"]);
 
 export const planCategoryEnum = pgEnum("plan_category", [
   "drop_in",

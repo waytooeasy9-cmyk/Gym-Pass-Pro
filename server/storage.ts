@@ -150,10 +150,25 @@ export class DatabaseStorage implements IStorage {
       .from(members)
       .where(eq(members.status, "active"));
 
+    const [inactiveResult] = await db
+      .select({ count: count() })
+      .from(members)
+      .where(eq(members.status, "inactive"));
+
+    const [pausedResult] = await db
+      .select({ count: count() })
+      .from(members)
+      .where(eq(members.status, "paused"));
+
     const [pastDueResult] = await db
       .select({ count: count() })
       .from(members)
       .where(eq(members.status, "past_due"));
+
+    const [cancelledResult] = await db
+      .select({ count: count() })
+      .from(members)
+      .where(eq(members.status, "cancelled"));
 
     const [totalResult] = await db.select({ count: count() }).from(members);
 
@@ -161,8 +176,11 @@ export class DatabaseStorage implements IStorage {
 
     return {
       activeMembers: activeResult?.count ?? 0,
+      inactiveMembers: inactiveResult?.count ?? 0,
+      pausedMembers: pausedResult?.count ?? 0,
       todayScans,
       pastDueMembers: pastDueResult?.count ?? 0,
+      cancelledMembers: cancelledResult?.count ?? 0,
       totalMembers: totalResult?.count ?? 0,
     };
   }

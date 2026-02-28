@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Search, Filter, MoreHorizontal, CreditCard, UserPlus, Smartphone, Loader2, QrCode, Eye, RefreshCw, Upload, DollarSign, CalendarClock, ExternalLink } from "lucide-react";
+import { Search, Filter, MoreHorizontal, CreditCard, UserPlus, Smartphone, Loader2, QrCode, Eye, RefreshCw, Upload, DollarSign, CalendarClock, ExternalLink, UserCheck, UserX, Ban } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
@@ -58,6 +58,22 @@ export default function Members() {
         navigator.clipboard.writeText(data.checkoutUrl);
         toast({ title: "Payment Link Created", description: "Checkout link copied to clipboard. Share it with the member." });
       }
+    },
+    onError: (err: any) => {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const changeStatus = useMutation({
+    mutationFn: async ({ memberId, status }: { memberId: string; status: string }) => {
+      const res = await apiRequest("PATCH", `/api/members/${memberId}`, { status });
+      return res.json();
+    },
+    onSuccess: (_data: any, variables: { memberId: string; status: string }) => {
+      const labelMap: Record<string, string> = { active: "Activated", inactive: "Set Inactive", paused: "Paused", grace: "Grace Period", past_due: "Past Due", cancelled: "Cancelled" };
+      const label = labelMap[variables.status] ?? variables.status;
+      toast({ title: `Member ${label}`, description: `Status changed to ${label.toLowerCase()}.` });
+      queryClient.invalidateQueries({ queryKey: ["/api/members"] });
     },
     onError: (err: any) => {
       toast({ title: "Error", description: err.message, variant: "destructive" });
@@ -392,9 +408,11 @@ export default function Members() {
                       <td className="px-6 py-4">
                         <span className={`inline-flex px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider
                           ${member.status === 'active' ? 'bg-success/20 text-success' : ''}
+                          ${member.status === 'inactive' ? 'bg-gray-200 text-gray-600' : ''}
+                          ${member.status === 'paused' ? 'bg-amber-100 text-amber-700' : ''}
                           ${member.status === 'grace' ? 'bg-warning/20 text-warning' : ''}
                           ${member.status === 'past_due' ? 'bg-destructive/20 text-destructive' : ''}
-                          ${member.status === 'cancelled' ? 'bg-muted text-muted-foreground' : ''}
+                          ${member.status === 'cancelled' ? 'bg-red-100 text-red-700' : ''}
                         `}>
                           {member.status.replace('_', ' ')}
                         </span>
@@ -479,6 +497,47 @@ export default function Members() {
                                   {member.highlevelContactId ? "Re-sync to HighLevel" : "Sync to HighLevel"}
                                 </DropdownMenuItem>
                               </>
+                            )}
+                            <DropdownMenuSeparator />
+                            {member.status !== "active" && (
+                              <DropdownMenuItem
+                                data-testid={`button-activate-${member.id}`}
+                                onClick={() => changeStatus.mutate({ memberId: member.id, status: "active" })}
+                                disabled={changeStatus.isPending}
+                              >
+                                <UserCheck className="w-4 h-4 mr-2 text-green-600" />
+                                Set Active
+                              </DropdownMenuItem>
+                            )}
+                            {member.status !== "inactive" && (
+                              <DropdownMenuItem
+                                data-testid={`button-inactive-${member.id}`}
+                                onClick={() => changeStatus.mutate({ memberId: member.id, status: "inactive" })}
+                                disabled={changeStatus.isPending}
+                              >
+                                <UserX className="w-4 h-4 mr-2 text-gray-500" />
+                                Set Inactive
+                              </DropdownMenuItem>
+                            )}
+                            {member.status !== "paused" && (
+                              <DropdownMenuItem
+                                data-testid={`button-pause-${member.id}`}
+                                onClick={() => changeStatus.mutate({ memberId: member.id, status: "paused" })}
+                                disabled={changeStatus.isPending}
+                              >
+                                <Ban className="w-4 h-4 mr-2 text-amber-500" />
+                                Set Paused
+                              </DropdownMenuItem>
+                            )}
+                            {member.status !== "cancelled" && (
+                              <DropdownMenuItem
+                                data-testid={`button-cancel-${member.id}`}
+                                onClick={() => changeStatus.mutate({ memberId: member.id, status: "cancelled" })}
+                                disabled={changeStatus.isPending}
+                              >
+                                <Ban className="w-4 h-4 mr-2 text-red-600" />
+                                Set Cancelled
+                              </DropdownMenuItem>
                             )}
                           </DropdownMenuContent>
                         </DropdownMenu>

@@ -53,12 +53,17 @@ function buildContactPayload(
   member: Member & { plan: Plan | null },
   passUrl?: string
 ) {
+  const statusTagMap: Record<string, string> = {
+    active: "Active",
+    inactive: "Inactive",
+    paused: "Paused",
+    grace: "Grace Period",
+    past_due: "Past Due",
+    cancelled: "Cancelled",
+  };
   const tags = [
     "Move Fitness Member",
-    member.status === "active" ? "Active"
-      : member.status === "past_due" ? "Past Due"
-      : member.status === "grace" ? "Grace Period"
-      : "Cancelled",
+    statusTagMap[member.status] ?? member.status,
     member.plan?.name ?? "No Plan",
   ];
 
