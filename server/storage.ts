@@ -12,6 +12,7 @@ export interface IStorage {
   getMember(id: string): Promise<(Member & { plan: Plan | null }) | undefined>;
   getMemberByQrToken(token: string): Promise<(Member & { plan: Plan | null }) | undefined>;
   getMemberByMemberId(memberId: string): Promise<(Member & { plan: Plan | null }) | undefined>;
+  getMemberByEmail(email: string): Promise<(Member & { plan: Plan | null }) | undefined>;
   createMember(member: InsertMember): Promise<Member>;
   updateMember(id: string, data: Partial<Member>): Promise<Member | undefined>;
 
@@ -87,6 +88,16 @@ export class DatabaseStorage implements IStorage {
       .from(members)
       .leftJoin(plans, eq(members.planId, plans.id))
       .where(eq(members.memberId, memberId));
+    if (!row) return undefined;
+    return { ...row.members, plan: row.plans };
+  }
+
+  async getMemberByEmail(email: string): Promise<(Member & { plan: Plan | null }) | undefined> {
+    const [row] = await db
+      .select()
+      .from(members)
+      .leftJoin(plans, eq(members.planId, plans.id))
+      .where(eq(members.email, email));
     if (!row) return undefined;
     return { ...row.members, plan: row.plans };
   }

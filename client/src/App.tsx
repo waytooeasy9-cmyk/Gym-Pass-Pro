@@ -10,18 +10,22 @@ import Dashboard from "@/pages/dashboard";
 import Scanner from "@/pages/scanner";
 import Members from "@/pages/members";
 import CustomerPass from "@/pages/customer-pass";
+import Signup from "@/pages/signup";
+import SignupQR from "@/pages/signup-qr";
 
 function Router() {
   return (
     <Switch>
       <Route path="/pass/:token" component={CustomerPass} />
       <Route path="/pass" component={CustomerPass} />
+      <Route path="/signup" component={Signup} />
       <Route>
         <Layout>
           <Switch>
             <Route path="/" component={Dashboard}/>
             <Route path="/scanner" component={Scanner}/>
             <Route path="/members" component={Members}/>
+            <Route path="/signup-qr" component={SignupQR}/>
             {/* Fallback to 404 */}
             <Route component={NotFound} />
           </Switch>

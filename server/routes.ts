@@ -29,6 +29,61 @@ export async function registerRoutes(
     res.json(member);
   });
 
+  app.post("/api/members/signup", async (req, res) => {
+    try {
+      const signupSchema = z.object({
+        firstName: z.string().min(1),
+        lastName: z.string().min(1),
+        email: z.string().email(),
+        phone: z.string().min(1),
+        planId: z.string().min(1),
+      });
+      const data = signupSchema.parse(req.body);
+
+      const existing = await storage.getMemberByEmail(data.email);
+      if (existing) {
+        return res.status(409).json({ message: "An account with this email already exists. Please check in at the front desk." });
+      }
+
+      const plan = await storage.getPlan(data.planId);
+      if (!plan) return res.status(400).json({ message: "Invalid plan selected" });
+
+      const memberData = {
+        firstName: data.firstName,
+        lastName: data.lastName,
+        email: data.email,
+        phone: data.phone,
+        planId: data.planId,
+        status: "active" as const,
+      };
+
+      const member = await storage.createMember(memberData);
+
+      if (isHighLevelConfigured()) {
+        try {
+          const memberWithPlan = await storage.getMember(member.id);
+          if (memberWithPlan) {
+            const host = req.get("host") || "localhost";
+            const protocol = req.protocol;
+            const passUrl = `${protocol}://${host}/pass/${member.qrToken}`;
+            const { contactId } = await syncMemberToHighLevel(memberWithPlan, passUrl);
+            await storage.updateMember(member.id, { highlevelContactId: contactId });
+          }
+        } catch (hlErr) {
+          console.error("[HighLevel] Auto-sync on signup failed:", hlErr);
+        }
+      }
+
+      const updated = await storage.getMember(member.id);
+      res.status(201).json(updated ?? member);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: "Please fill in all fields correctly.", errors: err.errors });
+      }
+      throw err;
+    }
+  });
+
   app.post("/api/members", async (req, res) => {
     try {
       const data = insertMemberSchema.parse(req.body);
