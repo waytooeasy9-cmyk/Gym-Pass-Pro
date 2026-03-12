@@ -185,6 +185,12 @@ export async function registerRoutes(
     res.json(member);
   });
 
+  app.delete("/api/members/:id", async (req, res) => {
+    const deleted = await storage.deleteMember(req.params.id);
+    if (!deleted) return res.status(404).json({ message: "Member not found" });
+    res.json({ success: true });
+  });
+
   app.post("/api/members/:id/payment", async (req, res) => {
     const { amount, nextPaymentDate } = req.body;
     if (!amount) return res.status(400).json({ message: "amount is required (in cents)" });

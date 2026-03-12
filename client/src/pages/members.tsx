@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Search, Filter, MoreHorizontal, CreditCard, UserPlus, Smartphone, Loader2, QrCode, Eye, RefreshCw, Upload, DollarSign, CalendarClock, ExternalLink, UserCheck, UserX, Ban } from "lucide-react";
+import { Search, Filter, MoreHorizontal, CreditCard, UserPlus, Smartphone, Loader2, QrCode, Eye, RefreshCw, Upload, DollarSign, CalendarClock, ExternalLink, UserCheck, UserX, Ban, Trash2 } from "lucide-react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
@@ -23,6 +24,7 @@ export default function Members() {
   const [step, setStep] = useState(1);
   const [createdMember, setCreatedMember] = useState<Member | null>(null);
   const [search, setSearch] = useState("");
+  const [deleteMember, setDeleteMember] = useState<MemberWithPlan | null>(null);
 
   const { data: members = [], isLoading } = useQuery<MemberWithPlan[]>({
     queryKey: ["/api/members"],
@@ -74,6 +76,22 @@ export default function Members() {
       const label = labelMap[variables.status] ?? variables.status;
       toast({ title: `Member ${label}`, description: `Status changed to ${label.toLowerCase()}.` });
       queryClient.invalidateQueries({ queryKey: ["/api/members"] });
+    },
+    onError: (err: any) => {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const deleteMemberMutation = useMutation({
+    mutationFn: async (memberId: string) => {
+      const res = await apiRequest("DELETE", `/api/members/${memberId}`);
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Member Deleted", description: "The member has been permanently removed." });
+      queryClient.invalidateQueries({ queryKey: ["/api/members"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard"] });
+      setDeleteMember(null);
     },
     onError: (err: any) => {
       toast({ title: "Error", description: err.message, variant: "destructive" });
@@ -539,6 +557,15 @@ export default function Members() {
                                 Set Cancelled
                               </DropdownMenuItem>
                             )}
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              data-testid={`button-delete-${member.id}`}
+                              onClick={() => setDeleteMember(member)}
+                              className="text-red-600 focus:text-red-600 focus:bg-red-50"
+                            >
+                              <Trash2 className="w-4 h-4 mr-2" />
+                              Delete Member
+                            </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </td>
@@ -605,6 +632,35 @@ export default function Members() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={!!deleteMember} onOpenChange={(open) => { if (!open) setDeleteMember(null); }}>
+        <AlertDialogContent className="rounded-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-xl font-black uppercase tracking-tight">Delete Member</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to permanently delete{" "}
+              <span className="font-semibold text-foreground">
+                {deleteMember?.firstName} {deleteMember?.lastName}
+              </span>
+              ? This will remove all their data and scan history. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="rounded-xl" data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              data-testid="button-confirm-delete"
+              className="bg-red-600 hover:bg-red-700 text-white rounded-xl"
+              onClick={() => {
+                if (deleteMember) deleteMemberMutation.mutate(deleteMember.id);
+              }}
+              disabled={deleteMemberMutation.isPending}
+            >
+              {deleteMemberMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Trash2 className="w-4 h-4 mr-2" />}
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

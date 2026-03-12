@@ -16,6 +16,7 @@ export interface IStorage {
   createMember(member: InsertMember): Promise<Member>;
   updateMember(id: string, data: Partial<Member>): Promise<Member | undefined>;
 
+  deleteMember(id: string): Promise<boolean>;
   createScan(scan: InsertScan): Promise<Scan>;
   getScansToday(): Promise<number>;
   getRecentScans(limit: number): Promise<(Scan & { member: Member })[]>;
@@ -128,6 +129,12 @@ export class DatabaseStorage implements IStorage {
       .where(eq(members.id, id))
       .returning();
     return updated;
+  }
+
+  async deleteMember(id: string): Promise<boolean> {
+    await db.delete(scans).where(eq(scans.memberId, id));
+    const [deleted] = await db.delete(members).where(eq(members.id, id)).returning();
+    return !!deleted;
   }
 
   async createScan(scan: InsertScan): Promise<Scan> {
