@@ -11,6 +11,7 @@ import Scanner from "@/pages/scanner";
 import Members from "@/pages/members";
 import CustomerPass from "@/pages/customer-pass";
 import Signup from "@/pages/signup";
+import SignupSuccess from "@/pages/signup-success";
 import SignupQR from "@/pages/signup-qr";
 
 function Router() {
@@ -18,6 +19,7 @@ function Router() {
     <Switch>
       <Route path="/pass/:token" component={CustomerPass} />
       <Route path="/pass" component={CustomerPass} />
+      <Route path="/signup/success/:token" component={SignupSuccess} />
       <Route path="/signup" component={Signup} />
       <Route>
         <Layout>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Dumbbell, Loader2, CheckCircle2, ArrowRight, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,24 +8,22 @@ import { apiRequest } from "@/lib/queryClient";
 import QRCode from "react-qr-code";
 import type { Plan } from "@shared/schema";
 
-type CreatedMember = {
-  id: string;
-  memberId: string;
-  firstName: string;
-  lastName: string;
-  qrToken: string;
-  planId: string;
-};
-
 export default function Signup() {
-  const [step, setStep] = useState<"info" | "plan" | "done">("info");
+  const [step, setStep] = useState<"info" | "plan">("info");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
-  const [createdMember, setCreatedMember] = useState<CreatedMember | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("cancelled") === "true") {
+      setError("Payment was cancelled. Please try again to complete your signup.");
+      window.history.replaceState({}, "", "/signup");
+    }
+  }, []);
 
   const { data: plans = [] } = useQuery<Plan[]>({
     queryKey: ["/api/plans"],
@@ -36,10 +34,10 @@ export default function Signup() {
       const res = await apiRequest("POST", "/api/members/signup", data);
       return res.json();
     },
-    onSuccess: (data: CreatedMember) => {
-      setCreatedMember(data);
-      setStep("done");
-      setError(null);
+    onSuccess: (data: { checkoutUrl: string }) => {
+      if (data.checkoutUrl) {
+        window.location.href = data.checkoutUrl;
+      }
     },
     onError: (err: any) => {
       setError(err.message || "Something went wrong. Please try again.");
@@ -59,10 +57,6 @@ export default function Signup() {
     semi_private: "Semi Private",
     private: "Private Training",
   };
-
-  const passUrl = createdMember
-    ? `${window.location.origin}/pass/${createdMember.qrToken}`
-    : "";
 
   const isInfoValid = firstName.trim() && lastName.trim() && email.trim() && phone.trim();
 
@@ -87,6 +81,12 @@ export default function Signup() {
               <h1 className="text-2xl font-black uppercase text-gray-900 mb-1" data-testid="text-signup-title">Join the Movement</h1>
               <p className="text-sm text-gray-500">Enter your info to get started</p>
             </div>
+
+            {error && (
+              <div className="bg-red-50 border border-red-200 rounded-xl p-3 mb-4 text-sm text-red-700" data-testid="text-signup-error">
+                {error}
+              </div>
+            )}
 
             <div className="bg-white rounded-2xl shadow-lg p-6 space-y-4">
               <div className="grid grid-cols-2 gap-3">
@@ -142,7 +142,7 @@ export default function Signup() {
 
               <Button
                 data-testid="button-signup-next"
-                onClick={() => setStep("plan")}
+                onClick={() => { setError(null); setStep("plan"); }}
                 disabled={!isInfoValid}
                 className="w-full rounded-xl h-12 text-base font-bold"
               >
@@ -157,7 +157,7 @@ export default function Signup() {
           <div className="w-full max-w-[420px]">
             <div className="text-center mb-4">
               <h1 className="text-2xl font-black uppercase text-gray-900 mb-1" data-testid="text-plan-title">Choose Your Plan</h1>
-              <p className="text-sm text-gray-500">Select the membership that fits you</p>
+              <p className="text-sm text-gray-500">Select your membership and pay to get your pass</p>
             </div>
 
             <button
@@ -227,6 +227,7 @@ export default function Signup() {
                 data-testid="button-signup-submit"
                 onClick={() => {
                   if (!selectedPlanId) return;
+                  setError(null);
                   signup.mutate({
                     firstName: firstName.trim(),
                     lastName: lastName.trim(),
@@ -240,52 +241,12 @@ export default function Signup() {
               >
                 {signup.isPending ? (
                   <Loader2 className="w-5 h-5 animate-spin mr-2" />
-                ) : (
-                  <Dumbbell className="w-5 h-5 mr-2" />
-                )}
-                Complete Sign Up
+                ) : null}
+                Continue to Payment
               </Button>
-            </div>
-          </div>
-        )}
-
-        {step === "done" && createdMember && (
-          <div className="w-full max-w-[420px]">
-            <div className="text-center mb-6">
-              <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <CheckCircle2 className="w-8 h-8 text-green-600" />
-              </div>
-              <h1 className="text-2xl font-black uppercase text-gray-900 mb-1" data-testid="text-welcome-title">
-                Welcome, {createdMember.firstName}!
-              </h1>
-              <p className="text-sm text-gray-500">You're all set. Here's your digital pass.</p>
-            </div>
-
-            <div className="bg-white rounded-2xl shadow-xl p-6 flex flex-col items-center">
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Member ID</p>
-              <p className="text-lg font-black text-gray-900 mb-4" data-testid="text-member-id">{createdMember.memberId}</p>
-
-              <QRCode
-                value={createdMember.qrToken}
-                size={200}
-                level="H"
-                fgColor="#000000"
-                bgColor="#ffffff"
-              />
-
-              <p className="text-xs text-gray-400 mt-4 text-center">
-                Scan this code at check-in or save your digital pass below
+              <p className="text-xs text-gray-400 text-center mt-2">
+                You'll be redirected to our secure payment page
               </p>
-            </div>
-
-            <div className="mt-6 space-y-3">
-              <Button
-                data-testid="button-view-pass"
-                onClick={() => (window.location.href = passUrl)}
-                className="w-full rounded-xl h-12 text-base font-bold"
-              >
-                View My Digital Pass
-              </Button>
             </div>
           </div>
         )}

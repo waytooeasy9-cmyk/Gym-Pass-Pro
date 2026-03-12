@@ -54,10 +54,78 @@ export async function registerRoutes(
         email: data.email,
         phone: data.phone,
         planId: data.planId,
-        status: "active" as const,
+        status: "inactive" as const,
       };
 
       const member = await storage.createMember(memberData);
+
+      const stripe = await getUncachableStripeClient();
+
+      const customer = await stripe.customers.create({
+        email: data.email,
+        name: `${data.firstName} ${data.lastName}`,
+        phone: data.phone,
+        metadata: { memberId: member.id, memberNumber: member.memberId },
+      });
+      await storage.updateMember(member.id, { stripeCustomerId: customer.id });
+
+      const planToStripeMap: Record<string, string> = {};
+      const productsResult = await db.execute(sql`
+        SELECT p.name, pr.id as price_id
+        FROM stripe.products p
+        JOIN stripe.prices pr ON pr.product = p.id AND pr.active = true
+        WHERE p.active = true
+      `);
+      for (const row of productsResult.rows as any[]) {
+        planToStripeMap[row.name] = row.price_id;
+      }
+
+      const stripePriceId = planToStripeMap[plan.name];
+      if (!stripePriceId) {
+        return res.status(400).json({ message: "No Stripe price found for this plan. Please contact the front desk." });
+      }
+
+      const host = req.get("host") || "localhost";
+      const protocol = req.protocol;
+
+      const session = await stripe.checkout.sessions.create({
+        customer: customer.id,
+        line_items: [{ price: stripePriceId, quantity: 1 }],
+        mode: "payment",
+        success_url: `${protocol}://${host}/signup/success/${member.qrToken}`,
+        cancel_url: `${protocol}://${host}/signup?cancelled=true`,
+        metadata: { memberId: member.id, signupFlow: "true" },
+      });
+
+      res.status(201).json({ checkoutUrl: session.url, memberId: member.id });
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: "Please fill in all fields correctly.", errors: err.errors });
+      }
+      console.error("[Signup] Error:", err);
+      throw err;
+    }
+  });
+
+  app.post("/api/members/signup/activate/:qrToken", async (req, res) => {
+    try {
+      const member = await storage.getMemberByQrToken(req.params.qrToken);
+      if (!member) return res.status(404).json({ message: "Member not found" });
+
+      if (member.status === "active") {
+        return res.json(member);
+      }
+
+      const now = new Date();
+      const nextPayment = new Date(now);
+      nextPayment.setMonth(nextPayment.getMonth() + 1);
+
+      const updated = await storage.updateMember(member.id, {
+        status: "active",
+        lastPaymentDate: now,
+        lastPaymentAmount: member.plan?.price ?? 0,
+        nextPaymentDate: member.plan?.isRecurring ? nextPayment : null,
+      });
 
       if (isHighLevelConfigured()) {
         try {
@@ -70,16 +138,13 @@ export async function registerRoutes(
             await storage.updateMember(member.id, { highlevelContactId: contactId });
           }
         } catch (hlErr) {
-          console.error("[HighLevel] Auto-sync on signup failed:", hlErr);
+          console.error("[HighLevel] Auto-sync on signup activation failed:", hlErr);
         }
       }
 
-      const updated = await storage.getMember(member.id);
-      res.status(201).json(updated ?? member);
+      res.json(updated);
     } catch (err) {
-      if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: "Please fill in all fields correctly.", errors: err.errors });
-      }
+      console.error("[Signup] Activation error:", err);
       throw err;
     }
   });
