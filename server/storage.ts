@@ -1,9 +1,14 @@
 import { db } from "./db";
-import { members, plans, scans, type Member, type InsertMember, type Plan, type InsertPlan, type Scan, type InsertScan } from "@shared/schema";
+import { members, plans, scans, coaches, type Member, type InsertMember, type Plan, type InsertPlan, type Scan, type InsertScan, type Coach } from "@shared/schema";
 import { eq, desc, sql, count, gte } from "drizzle-orm";
 import { randomUUID } from "crypto";
 
 export interface IStorage {
+  getCoaches(): Promise<Coach[]>;
+  getCoach(id: string): Promise<Coach | undefined>;
+  getCoachBySlug(slug: string): Promise<Coach | undefined>;
+  getCoachByQrToken(token: string): Promise<Coach | undefined>;
+
   getPlans(): Promise<Plan[]>;
   getPlan(id: string): Promise<Plan | undefined>;
   createPlan(plan: InsertPlan): Promise<Plan>;
@@ -39,6 +44,25 @@ function generateQrToken(): string {
 }
 
 export class DatabaseStorage implements IStorage {
+  async getCoaches(): Promise<Coach[]> {
+    return db.select().from(coaches).where(eq(coaches.isActive, true));
+  }
+
+  async getCoach(id: string): Promise<Coach | undefined> {
+    const [coach] = await db.select().from(coaches).where(eq(coaches.id, id));
+    return coach;
+  }
+
+  async getCoachBySlug(slug: string): Promise<Coach | undefined> {
+    const [coach] = await db.select().from(coaches).where(eq(coaches.slug, slug));
+    return coach;
+  }
+
+  async getCoachByQrToken(token: string): Promise<Coach | undefined> {
+    const [coach] = await db.select().from(coaches).where(eq(coaches.qrToken, token));
+    return coach;
+  }
+
   async getPlans(): Promise<Plan[]> {
     return db.select().from(plans);
   }

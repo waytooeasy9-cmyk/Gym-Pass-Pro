@@ -3,6 +3,16 @@ import { pgTable, text, varchar, integer, timestamp, boolean, decimal, pgEnum } 
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+export const coaches = pgTable("coaches", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  stripeProductId: text("stripe_product_id").notNull().unique(),
+  qrToken: text("qr_token").notNull().unique(),
+  bio: text("bio"),
+  isActive: boolean("is_active").notNull().default(true),
+});
+
 export const memberStatusEnum = pgEnum("member_status", ["active", "inactive", "paused", "grace", "past_due", "cancelled"]);
 
 export const planCategoryEnum = pgEnum("plan_category", [
@@ -38,6 +48,7 @@ export const members = pgTable("members", {
   lastPaymentAmount: integer("last_payment_amount"),
   stripeCustomerId: text("stripe_customer_id"),
   highlevelContactId: text("highlevel_contact_id"),
+  coachId: varchar("coach_id").references(() => coaches.id),
   joinDate: timestamp("join_date").notNull().defaultNow(),
 });
 
@@ -47,6 +58,10 @@ export const scans = pgTable("scans", {
   scannedAt: timestamp("scanned_at").notNull().defaultNow(),
   result: text("result").notNull(),
 });
+
+export const insertCoachSchema = createInsertSchema(coaches).omit({ id: true });
+export type Coach = typeof coaches.$inferSelect;
+export type InsertCoach = z.infer<typeof insertCoachSchema>;
 
 export const insertPlanSchema = createInsertSchema(plans).omit({ id: true });
 export const insertMemberSchema = createInsertSchema(members).omit({

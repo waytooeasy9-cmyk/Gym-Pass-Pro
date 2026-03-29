@@ -13,6 +13,99 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
 
+  app.get("/api/coaches", async (_req, res) => {
+    const allCoaches = await storage.getCoaches();
+    res.json(allCoaches);
+  });
+
+  app.get("/api/coaches/:slug", async (req, res) => {
+    const coach = await storage.getCoachBySlug(req.params.slug);
+    if (!coach) return res.status(404).json({ message: "Coach not found" });
+
+    try {
+      const stripe = await getUncachableStripeClient();
+      const prices = await stripe.prices.list({
+        product: coach.stripeProductId,
+        active: true,
+        expand: ["data.currency_options"],
+        limit: 50,
+      });
+
+      const priceList = prices.data
+        .filter((p) => p.unit_amount && p.unit_amount > 0)
+        .sort((a, b) => (a.unit_amount ?? 0) - (b.unit_amount ?? 0))
+        .map((p) => ({
+          id: p.id,
+          nickname: p.nickname || null,
+          unit_amount: p.unit_amount,
+          currency: p.currency,
+        }));
+
+      res.json({ ...coach, prices: priceList });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/coaches/signup/:slug", async (req, res) => {
+    try {
+      const signupSchema = z.object({
+        firstName: z.string().min(1),
+        lastName: z.string().min(1),
+        email: z.string().email(),
+        phone: z.string().min(1),
+        priceId: z.string().min(1),
+      });
+      const data = signupSchema.parse(req.body);
+
+      const coach = await storage.getCoachBySlug(req.params.slug);
+      if (!coach) return res.status(404).json({ message: "Coach not found" });
+
+      const existing = await storage.getMemberByEmail(data.email);
+      if (existing) {
+        return res.status(409).json({ message: "An account with this email already exists. Please check in at the front desk." });
+      }
+
+      const member = await storage.createMember({
+        firstName: data.firstName,
+        lastName: data.lastName,
+        email: data.email,
+        phone: data.phone,
+        status: "inactive" as const,
+        coachId: coach.id,
+      });
+
+      const stripe = await getUncachableStripeClient();
+      const customer = await stripe.customers.create({
+        email: data.email,
+        name: `${data.firstName} ${data.lastName}`,
+        phone: data.phone,
+        metadata: { memberId: member.id, coachSlug: coach.slug },
+      });
+      await storage.updateMember(member.id, { stripeCustomerId: customer.id });
+
+      const host = req.get("host") || "localhost";
+      const protocol = req.protocol;
+
+      const session = await stripe.checkout.sessions.create({
+        customer: customer.id,
+        line_items: [{ price: data.priceId, quantity: 1 }],
+        mode: "payment",
+        success_url: `${protocol}://${host}/signup/success/${member.qrToken}`,
+        cancel_url: `${protocol}://${host}/c/${coach.slug}?cancelled=true`,
+        metadata: { memberId: member.id, coachId: coach.id, signupFlow: "true" },
+      });
+
+      res.status(201).json({ checkoutUrl: session.url });
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: "Please fill in all fields correctly.", errors: err.errors });
+      }
+      console.error("[Coach Signup] Error:", err);
+      throw err;
+    }
+  });
+
   app.get("/api/plans", async (_req, res) => {
     const plans = await storage.getPlans();
     res.json(plans);
