@@ -1,4 +1,4 @@
-import { ArrowLeft, Dumbbell, Loader2, Wallet, CreditCard, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, Dumbbell, Loader2, Wallet, CreditCard, CheckCircle2, AlertCircle } from "lucide-react";
 import { Link, useParams } from "wouter";
 import QRCode from "react-qr-code";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -134,6 +134,7 @@ type StripeProduct = {
 export default function CustomerPass() {
   const params = useParams<{ token: string }>();
   const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const [walletError, setWalletError] = useState<string | null>(null);
 
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -212,9 +213,39 @@ export default function CustomerPass() {
         <WalletPassCard pass={pass} />
 
         <div className="w-full max-w-[380px] mt-6 space-y-3">
+          {walletError && (
+            <div className="bg-red-50 border border-red-200 rounded-xl p-3 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-red-500 mt-0.5 shrink-0" />
+              <p className="text-xs text-red-700">{walletError}</p>
+            </div>
+          )}
           <button
             data-testid="button-add-apple-wallet"
-            onClick={() => window.open(`/api/wallet/apple/${pass.qrToken}`, '_blank')}
+            onClick={async () => {
+              setWalletError(null);
+              try {
+                const res = await fetch(`/api/wallet/apple/${pass.qrToken}`);
+                if (res.status === 501) {
+                  const data = await res.json();
+                  setWalletError("Apple Wallet is not yet configured on this account. Please contact your gym admin.");
+                  return;
+                }
+                if (!res.ok) {
+                  const data = await res.json().catch(() => ({}));
+                  setWalletError(data.message || "Failed to generate pass. Please try again.");
+                  return;
+                }
+                const blob = await res.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `${pass.memberId}.pkpass`;
+                a.click();
+                URL.revokeObjectURL(url);
+              } catch {
+                setWalletError("Unable to download pass. Please check your connection and try again.");
+              }
+            }}
             className="w-full bg-black hover:bg-gray-900 text-white py-3.5 rounded-xl font-semibold text-base flex items-center justify-center gap-3 transition-all active:scale-[0.98] shadow-lg"
           >
             <AppleWalletIcon className="w-6 h-6" />

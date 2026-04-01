@@ -7,6 +7,7 @@ import { syncMemberToHighLevel, isConfigured as isHighLevelConfigured } from "./
 import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClient";
 import { db } from "./db";
 import { sql } from "drizzle-orm";
+import { generateAppleWalletPass, isAppleWalletConfigured } from "./appleWallet";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -459,20 +460,41 @@ export async function registerRoutes(
   });
 
   app.get("/api/wallet/apple/:qrToken", async (req, res) => {
-    const member = await storage.getMemberByQrToken(req.params.qrToken);
-    if (!member) return res.status(404).json({ message: "Member not found" });
+    try {
+      const member = await storage.getMemberByQrToken(req.params.qrToken);
+      if (!member) return res.status(404).json({ message: "Member not found" });
 
-    if (!process.env.APPLE_WALLET_PASS_TYPE_ID || !process.env.APPLE_WALLET_TEAM_ID) {
-      return res.status(501).json({
-        message: "Apple Wallet integration not configured yet. Please provide your Apple Developer certificate credentials.",
-        setup: {
-          required: ["APPLE_WALLET_PASS_TYPE_ID", "APPLE_WALLET_TEAM_ID", "APPLE_WALLET_CERT", "APPLE_WALLET_KEY"],
-          docs: "https://developer.apple.com/documentation/walletpasses"
-        }
+      if (!isAppleWalletConfigured()) {
+        return res.status(501).json({
+          message: "Apple Wallet not configured. Admin needs to add APPLE_WALLET_PASS_TYPE_ID, APPLE_WALLET_TEAM_ID, APPLE_WALLET_CERT, and APPLE_WALLET_KEY secrets.",
+          setup: {
+            required: ["APPLE_WALLET_PASS_TYPE_ID", "APPLE_WALLET_TEAM_ID", "APPLE_WALLET_CERT", "APPLE_WALLET_KEY"],
+            optional: ["APPLE_WALLET_KEY_PASSPHRASE"],
+            docs: "https://developer.apple.com/documentation/walletpasses"
+          }
+        });
+      }
+
+      const passBuffer = await generateAppleWalletPass({
+        firstName: member.firstName,
+        lastName: member.lastName,
+        memberId: member.memberId,
+        qrToken: member.qrToken,
+        planName: member.planName || "Move Fitness",
+        status: member.status,
+        nextPaymentDate: member.nextPaymentDate ?? null,
       });
-    }
 
-    res.status(501).json({ message: "Apple Wallet pass generation pending certificate configuration" });
+      res.set({
+        "Content-Type": "application/vnd.apple.pkpass",
+        "Content-Disposition": `attachment; filename="${member.memberId}.pkpass"`,
+        "Content-Length": passBuffer.length,
+      });
+      res.send(passBuffer);
+    } catch (err: any) {
+      console.error("[Apple Wallet] Error generating pass:", err?.message || err);
+      res.status(500).json({ message: "Failed to generate Apple Wallet pass", error: err?.message });
+    }
   });
 
   app.get("/api/wallet/google/:qrToken", async (req, res) => {
