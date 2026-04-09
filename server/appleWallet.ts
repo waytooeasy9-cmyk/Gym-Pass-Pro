@@ -1,4 +1,8 @@
 import { PKPass } from "passkit-generator";
+import * as fs from "fs";
+import * as path from "path";
+import * as os from "os";
+import * as crypto from "crypto";
 
 const WWDR_G4 = `-----BEGIN CERTIFICATE-----
 MIIEVTCCAz2gAwIBAgIUE9x3lVJx5T3GMujM/+Uh88zFztIwDQYJKoZIhvcNAQEL
@@ -27,17 +31,9 @@ A1iZQT0xWmJArzmoUUOSqwSonMJNsUvSq3xKX+udO7xPiEAGE/+QF4oIRynoYpgp
 pU8RBWk6z/Kf
 -----END CERTIFICATE-----`;
 
-// Minimal dark PNG placeholders (29x29 and 58x58) — replaced by real branding via env or file
-const ICON_PNG_29 = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAB0AAAAdCAIAAADZ8fBYAAAAJElEQVR4nGOQow1gGDV31NxRc0fNHTV31NxRc0fNHTV3UJkLABOuJ7pOdaG9AAAAAElFTkSuQmCC",
-  "base64"
-);
-const ICON_PNG_58 = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAADoAAAA6CAIAAABu2d1/AAAAVklEQVR4nO3OQQ0AIAwAsSnBv0w07NEQkquCzvnKvA7s1JXqSnWlulJdqa5UV6or1ZXqSnWlulJdqa5UV6or1ZXqSnWlulJdqa5UV6or1ZXqSnWlutIFwiSe5YLDUGIAAAAASUVORK5CYII=",
-  "base64"
-);
-const ICON_PNG_87 = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAFcAAABXCAIAAAD2kDZLAAAAaUlEQVR4nO3BMQEAAADCoPVP7WsIoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAeAMBuAABHgAAAABJRU5ErkJggg==",
+// Minimal 1x1 black PNG in base64 — tiny valid PNG placeholder
+const TINY_BLACK_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
   "base64"
 );
 
@@ -92,7 +88,7 @@ export async function generateAppleWalletPass(member: MemberPassData): Promise<B
     logoText: "MOVE FITNESS",
     foregroundColor: "rgb(255, 255, 255)",
     backgroundColor: "rgb(20, 20, 20)",
-    labelColor: "rgb(200, 200, 200)",
+    labelColor: "rgb(180, 180, 180)",
     generic: {
       primaryFields: [
         {
@@ -105,7 +101,7 @@ export async function generateAppleWalletPass(member: MemberPassData): Promise<B
         {
           key: "plan",
           label: "PLAN",
-          value: member.planName || "—",
+          value: member.planName || "Move Fitness",
         },
         {
           key: "status",
@@ -149,24 +145,39 @@ export async function generateAppleWalletPass(member: MemberPassData): Promise<B
     ],
   };
 
-  const pass = await PKPass.from(
-    {
-      model: {
-        "pass.json": Buffer.from(JSON.stringify(passJson)),
-        "icon.png": ICON_PNG_29,
-        "icon@2x.png": ICON_PNG_58,
-        "icon@3x.png": ICON_PNG_87,
-      },
-      certificates: {
-        wwdr: Buffer.from(WWDR_G4),
-        signerCert: Buffer.from(certPem),
-        signerKey: keyPassphrase
-          ? { keyFile: Buffer.from(keyPem), passphrase: keyPassphrase }
-          : Buffer.from(keyPem),
-      },
-    },
-    {}
-  );
+  // Write model files to a unique temp directory (required by passkit-generator)
+  const tmpDir = path.join(os.tmpdir(), `pkpass-${crypto.randomUUID()}.pass`);
+  fs.mkdirSync(tmpDir, { recursive: true });
 
-  return pass.getAsBuffer();
+  try {
+    fs.writeFileSync(path.join(tmpDir, "pass.json"), JSON.stringify(passJson));
+    fs.writeFileSync(path.join(tmpDir, "icon.png"), TINY_BLACK_PNG);
+    fs.writeFileSync(path.join(tmpDir, "icon@2x.png"), TINY_BLACK_PNG);
+    fs.writeFileSync(path.join(tmpDir, "icon@3x.png"), TINY_BLACK_PNG);
+
+    const certificates: Record<string, any> = {
+      wwdr: Buffer.from(WWDR_G4),
+      signerCert: Buffer.from(certPem),
+      signerKey: Buffer.from(keyPem),
+    };
+    if (keyPassphrase) {
+      certificates.signerKeyPassphrase = keyPassphrase;
+    }
+
+    const pass = await PKPass.from(
+      {
+        model: tmpDir,
+        certificates,
+      },
+      {}
+    );
+
+    return pass.getAsBuffer();
+  } finally {
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    } catch {
+      // cleanup failure is non-fatal
+    }
+  }
 }
