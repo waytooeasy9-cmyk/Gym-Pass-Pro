@@ -247,6 +247,7 @@ export async function registerRoutes(
             const protocol = req.protocol;
             const baseUrl = `${protocol}://${host}`;
             await sendPassEmail({
+              id: memberWithPlan.id,
               firstName: memberWithPlan.firstName,
               lastName: memberWithPlan.lastName,
               memberId: memberWithPlan.memberId,
@@ -255,6 +256,7 @@ export async function registerRoutes(
               planName: memberWithPlan.plan?.name || "Move Fitness",
               status: memberWithPlan.status,
               nextPaymentDate: memberWithPlan.nextPaymentDate?.toISOString() ?? null,
+              highlevelContactId: memberWithPlan.highlevelContactId ?? null,
             }, baseUrl);
           }
         } catch (emailErr) {
@@ -499,6 +501,7 @@ export async function registerRoutes(
       const baseUrl = `${protocol}://${host}`;
 
       await sendPassEmail({
+        id: member.id,
         firstName: member.firstName,
         lastName: member.lastName,
         memberId: member.memberId,
@@ -507,6 +510,7 @@ export async function registerRoutes(
         planName: member.plan?.name || "Move Fitness",
         status: member.status,
         nextPaymentDate: member.nextPaymentDate?.toISOString() ?? null,
+        highlevelContactId: member.highlevelContactId ?? null,
       }, baseUrl);
 
       res.json({ success: true, sentTo: member.email });
