@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Search, Filter, MoreHorizontal, CreditCard, UserPlus, Smartphone, Loader2, QrCode, Eye, RefreshCw, Upload, DollarSign, CalendarClock, ExternalLink, UserCheck, UserX, Ban, Trash2 } from "lucide-react";
+import { Search, Filter, MoreHorizontal, CreditCard, UserPlus, Smartphone, Loader2, QrCode, Eye, RefreshCw, Upload, DollarSign, CalendarClock, ExternalLink, UserCheck, UserX, Ban, Trash2, Mail } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -48,6 +48,27 @@ export default function Members() {
 
   const { data: stripeProducts = [] } = useQuery<StripeProduct[]>({
     queryKey: ["/api/stripe/products"],
+  });
+
+  const { data: emailStatus } = useQuery<{ configured: boolean }>({
+    queryKey: ["/api/email/status"],
+  });
+
+  const sendPass = useMutation({
+    mutationFn: async (memberId: string) => {
+      const res = await apiRequest("POST", `/api/members/${memberId}/send-pass`, {});
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.message || "Failed to send email");
+      }
+      return res.json();
+    },
+    onSuccess: (data: { sentTo: string }) => {
+      toast({ title: "Pass Sent!", description: `Email with Apple Wallet pass sent to ${data.sentTo}` });
+    },
+    onError: (err: any) => {
+      toast({ title: "Email Failed", description: err.message, variant: "destructive" });
+    },
   });
 
   const sendPaymentLink = useMutation({
@@ -477,6 +498,18 @@ export default function Members() {
                             <DropdownMenuItem onClick={() => window.open(`/pass/${member.qrToken}`, '_blank')}>
                               <Eye className="w-4 h-4 mr-2" />
                               View Pass
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              data-testid={`button-send-pass-${member.id}`}
+                              onClick={() => sendPass.mutate(member.id)}
+                              disabled={sendPass.isPending || !emailStatus?.configured}
+                            >
+                              {sendPass.isPending ? (
+                                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                              ) : (
+                                <Mail className="w-4 h-4 mr-2" />
+                              )}
+                              {emailStatus?.configured ? "Send Pass via Email" : "Email not configured"}
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => { navigator.clipboard.writeText(member.qrToken); }}>
                               <QrCode className="w-4 h-4 mr-2" />

@@ -8,6 +8,7 @@ import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClie
 import { db } from "./db";
 import { sql } from "drizzle-orm";
 import { generateAppleWalletPass, isAppleWalletConfigured } from "./appleWallet";
+import { sendPassEmail, isEmailConfigured } from "./email";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -238,6 +239,29 @@ export async function registerRoutes(
         }
       }
 
+      if (isEmailConfigured()) {
+        try {
+          const memberWithPlan = await storage.getMember(member.id);
+          if (memberWithPlan) {
+            const host = req.get("host") || "localhost";
+            const protocol = req.protocol;
+            const baseUrl = `${protocol}://${host}`;
+            await sendPassEmail({
+              firstName: memberWithPlan.firstName,
+              lastName: memberWithPlan.lastName,
+              memberId: memberWithPlan.memberId,
+              email: memberWithPlan.email,
+              qrToken: memberWithPlan.qrToken,
+              planName: memberWithPlan.plan?.name || "Move Fitness",
+              status: memberWithPlan.status,
+              nextPaymentDate: memberWithPlan.nextPaymentDate?.toISOString() ?? null,
+            }, baseUrl);
+          }
+        } catch (emailErr) {
+          console.error("[Email] Auto-send on activation failed:", emailErr);
+        }
+      }
+
       res.json(updated);
     } catch (err) {
       console.error("[Signup] Activation error:", err);
@@ -457,6 +481,43 @@ export async function registerRoutes(
     }
 
     res.json(results);
+  });
+
+  app.post("/api/members/:id/send-pass", async (req, res) => {
+    try {
+      const member = await storage.getMember(req.params.id);
+      if (!member) return res.status(404).json({ message: "Member not found" });
+
+      if (!isEmailConfigured()) {
+        return res.status(501).json({
+          message: "Email not configured. Please set SMTP_HOST, SMTP_USER, and SMTP_PASS in your secrets.",
+        });
+      }
+
+      const host = req.get("host") || "localhost";
+      const protocol = req.protocol;
+      const baseUrl = `${protocol}://${host}`;
+
+      await sendPassEmail({
+        firstName: member.firstName,
+        lastName: member.lastName,
+        memberId: member.memberId,
+        email: member.email,
+        qrToken: member.qrToken,
+        planName: member.plan?.name || "Move Fitness",
+        status: member.status,
+        nextPaymentDate: member.nextPaymentDate?.toISOString() ?? null,
+      }, baseUrl);
+
+      res.json({ success: true, sentTo: member.email });
+    } catch (err: any) {
+      console.error("[Email] Send pass error:", err?.message || err);
+      res.status(500).json({ message: err?.message || "Failed to send pass email" });
+    }
+  });
+
+  app.get("/api/email/status", (_req, res) => {
+    res.json({ configured: isEmailConfigured() });
   });
 
   app.get("/api/wallet/apple/:qrToken", async (req, res) => {
