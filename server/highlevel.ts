@@ -281,14 +281,14 @@ export async function sendPassEmailViaHighLevel(payload: PassEmailPayload): Prom
   const body: Record<string, any> = {
     type: "Email",
     contactId: payload.contactId,
-    emailSubject: `Your Move Fitness Pass — ${payload.firstName}`,
-    emailBody,
-    emailMessageType: "HTML",
+    subject: `Your Move Fitness Pass — ${payload.firstName}`,
+    html: emailBody,
+    body: `Your Move Fitness pass for ${payload.firstName} ${payload.lastName} is ready. Member ID: ${payload.memberId}. View your pass: ${payload.passUrl}`,
   };
 
   const res = await fetch(`${BASE_URL}/conversations/messages`, {
     method: "POST",
-    headers: getHeaders(),
+    headers: { ...getHeaders(), Version: "2021-04-15" },
     body: JSON.stringify(body),
   });
 
