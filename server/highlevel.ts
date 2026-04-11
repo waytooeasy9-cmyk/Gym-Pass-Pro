@@ -132,6 +132,28 @@ export async function createOrUpdateContact(
 
     if (!res.ok) {
       const text = await res.text();
+      // HighLevel returns 400 with meta.contactId when a duplicate phone/email exists.
+      // Reuse that contact and do an update instead of throwing.
+      try {
+        const errBody = JSON.parse(text);
+        const existingId = errBody?.meta?.contactId;
+        if (existingId) {
+          const { locationId, ...updatePayload } = payload;
+          const updateRes = await fetch(`${BASE_URL}/contacts/${existingId}`, {
+            method: "PUT",
+            headers: getHeaders(),
+            body: JSON.stringify(updatePayload),
+          });
+          if (!updateRes.ok) {
+            const updateText = await updateRes.text();
+            throw new Error(`HighLevel update failed (${updateRes.status}): ${updateText}`);
+          }
+          const updateData = await updateRes.json();
+          return { contactId: updateData.contact?.id ?? existingId, action: "updated" };
+        }
+      } catch (parseErr: any) {
+        if (parseErr.message?.startsWith("HighLevel")) throw parseErr;
+      }
       throw new Error(`HighLevel create failed (${res.status}): ${text}`);
     }
 
