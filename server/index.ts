@@ -2,47 +2,17 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
-import { runMigrations } from "stripe-replit-sync";
-import { getStripeSync } from "./stripeClient";
 import { WebhookHandlers } from "./webhookHandlers";
+import { setupStripeWebhook } from "./stripeWebhook";
 
 const app = express();
 const httpServer = createServer(app);
 
 async function initStripe() {
-  const databaseUrl = process.env.DATABASE_URL;
-  if (!databaseUrl) {
-    console.warn("[Stripe] DATABASE_URL not set, skipping Stripe init");
-    return;
-  }
-
-  try {
-    console.log("[Stripe] Running migrations...");
-    await runMigrations({ databaseUrl });
-    console.log("[Stripe] Schema ready");
-
-    const stripeSync = await getStripeSync();
-
-    const domains = process.env.REPLIT_DOMAINS?.split(",")[0];
-    if (domains) {
-      console.log("[Stripe] Setting up managed webhook...");
-      const webhookBaseUrl = `https://${domains}`;
-      try {
-        const result = await stripeSync.findOrCreateManagedWebhook(
-          `${webhookBaseUrl}/api/stripe/webhook`
-        );
-        console.log(`[Stripe] Webhook configured: ${result?.webhook?.url ?? "OK"}`);
-      } catch (webhookErr: any) {
-        console.warn("[Stripe] Webhook setup warning:", webhookErr.message);
-      }
-    }
-
-    stripeSync
-      .syncBackfill()
-      .then(() => console.log("[Stripe] Data synced"))
-      .catch((err: any) => console.error("[Stripe] Sync error:", err));
-  } catch (error) {
-    console.error("[Stripe] Init failed:", error);
+  const domains = process.env.REPLIT_DOMAINS?.split(",")[0];
+  if (domains && process.env.STRIPE_SECRET_KEY) {
+    const webhookBaseUrl = `https://${domains}`;
+    await setupStripeWebhook(webhookBaseUrl);
   }
 }
 

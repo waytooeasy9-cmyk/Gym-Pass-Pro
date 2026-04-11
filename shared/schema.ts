@@ -59,6 +59,11 @@ export const scans = pgTable("scans", {
   result: text("result").notNull(),
 });
 
+export const systemSettings = pgTable("system_settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});
+
 export const insertCoachSchema = createInsertSchema(coaches).omit({ id: true });
 export type Coach = typeof coaches.$inferSelect;
 export type InsertCoach = z.infer<typeof insertCoachSchema>;

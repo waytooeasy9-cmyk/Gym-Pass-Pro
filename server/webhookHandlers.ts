@@ -1,4 +1,4 @@
-import { getStripeSync } from './stripeClient';
+import { processStripeWebhook } from './stripeWebhook';
 
 export class WebhookHandlers {
   static async processWebhook(payload: Buffer, signature: string): Promise<void> {
@@ -9,8 +9,6 @@ export class WebhookHandlers {
         'Ensure webhook route is registered BEFORE app.use(express.json()).'
       );
     }
-
-    const sync = await getStripeSync();
-    await sync.processWebhook(payload, signature);
+    await processStripeWebhook(payload, signature);
   }
 }
