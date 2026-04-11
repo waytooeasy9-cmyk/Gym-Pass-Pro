@@ -593,7 +593,6 @@ export async function registerRoutes(
 
       res.set({
         "Content-Type": "application/vnd.apple.pkpass",
-        "Content-Disposition": `attachment; filename="${member.memberId}.pkpass"`,
         "Content-Length": passBuffer.length,
       });
       res.send(passBuffer);
