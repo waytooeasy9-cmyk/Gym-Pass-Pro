@@ -224,24 +224,19 @@ export default function CustomerPass() {
             onClick={async () => {
               setWalletError(null);
               try {
-                const res = await fetch(`/api/wallet/apple/${pass.qrToken}`);
-                if (res.status === 501) {
-                  const data = await res.json();
+                // On iOS Safari, navigating directly to a .pkpass URL triggers "Add to Apple Wallet".
+                // Using fetch+blob only downloads the file and never opens Wallet.
+                // We do a quick HEAD check first to catch 501 (not configured) before navigating.
+                const check = await fetch(`/api/wallet/apple/${pass.qrToken}`, { method: "HEAD" });
+                if (check.status === 501) {
                   setWalletError("Apple Wallet is not yet configured on this account. Please contact your gym admin.");
                   return;
                 }
-                if (!res.ok) {
-                  const data = await res.json().catch(() => ({}));
-                  setWalletError(data.message || "Failed to generate pass. Please try again.");
+                if (!check.ok) {
+                  setWalletError("Failed to generate pass. Please try again.");
                   return;
                 }
-                const blob = await res.blob();
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement("a");
-                a.href = url;
-                a.download = `${pass.memberId}.pkpass`;
-                a.click();
-                URL.revokeObjectURL(url);
+                window.location.href = `/api/wallet/apple/${pass.qrToken}`;
               } catch {
                 setWalletError("Unable to download pass. Please check your connection and try again.");
               }
