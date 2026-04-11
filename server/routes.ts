@@ -21,6 +21,36 @@ export async function registerRoutes(
     res.json(allCoaches);
   });
 
+  app.get("/api/coaches/products", async (_req, res) => {
+    try {
+      const allCoaches = await storage.getCoaches();
+      const stripe = await getUncachableStripeClient();
+      const result = await Promise.all(
+        allCoaches.map(async (coach) => {
+          const prices = await stripe.prices.list({
+            product: coach.stripeProductId,
+            active: true,
+            limit: 50,
+          });
+          const priceList = prices.data
+            .filter((p) => p.unit_amount && p.unit_amount > 0)
+            .sort((a, b) => (a.unit_amount ?? 0) - (b.unit_amount ?? 0))
+            .map((p) => ({
+              id: p.id,
+              nickname: p.nickname || null,
+              unit_amount: p.unit_amount,
+              currency: p.currency,
+              recurring: p.recurring ? p.recurring.interval : null,
+            }));
+          return { ...coach, prices: priceList };
+        })
+      );
+      res.json(result);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   app.get("/api/coaches/:slug", async (req, res) => {
     const coach = await storage.getCoachBySlug(req.params.slug);
     if (!coach) return res.status(404).json({ message: "Coach not found" });
