@@ -15,6 +15,7 @@ import SignupSuccess from "@/pages/signup-success";
 import SignupQR from "@/pages/signup-qr";
 import CoachSignup from "@/pages/coach-signup";
 import Coaches from "@/pages/coaches";
+import Products from "@/pages/products";
 
 function Router() {
   return (
@@ -32,6 +33,7 @@ function Router() {
             <Route path="/members" component={Members}/>
             <Route path="/signup-qr" component={SignupQR}/>
             <Route path="/coaches" component={Coaches}/>
+            <Route path="/products" component={Products}/>
             {/* Fallback to 404 */}
             <Route component={NotFound} />
           </Switch>

@@ -8,7 +8,8 @@ import {
   Dumbbell,
   Smartphone,
   QrCode,
-  UserCog
+  UserCog,
+  Package
 } from "lucide-react";
 
 export function Layout({ children }: { children: React.ReactNode }) {
@@ -19,6 +20,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     { href: "/scanner", label: "Scanner", icon: ScanLine },
     { href: "/members", label: "Members", icon: Users },
     { href: "/coaches", label: "Coaches", icon: UserCog },
+    { href: "/products", label: "Products", icon: Package },
     { href: "/signup-qr", label: "Signup QR", icon: QrCode },
     { href: "/pass", label: "Customer View", icon: Smartphone },
   ];

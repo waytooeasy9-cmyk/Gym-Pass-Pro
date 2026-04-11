@@ -7,6 +7,7 @@ import { syncMemberToHighLevel, isConfigured as isHighLevelConfigured } from "./
 import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClient";
 import { db } from "./db";
 import { sql } from "drizzle-orm";
+import { runStartupSeed } from "./startupSeed";
 import { generateAppleWalletPass, isAppleWalletConfigured } from "./appleWallet";
 import { sendPassEmail, isEmailConfigured } from "./email";
 
@@ -112,6 +113,16 @@ export async function registerRoutes(
   app.get("/api/plans", async (_req, res) => {
     const plans = await storage.getPlans();
     res.json(plans);
+  });
+
+  app.post("/api/plans/sync", async (_req, res) => {
+    try {
+      await runStartupSeed();
+      const plans = await storage.getPlans();
+      res.json({ success: true, count: plans.length });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
   });
 
   app.get("/api/members", async (_req, res) => {
