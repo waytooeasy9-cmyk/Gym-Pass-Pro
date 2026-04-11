@@ -6,6 +6,15 @@ import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/lib/queryClient";
 import { useState, useEffect } from "react";
 
+function isIOS(): boolean {
+  return /iphone|ipad|ipod/i.test(navigator.userAgent);
+}
+
+function isSafari(): boolean {
+  const ua = navigator.userAgent;
+  return /safari/i.test(ua) && !/chrome|crios|fxios|edgios|opios/i.test(ua);
+}
+
 type PassData = {
   firstName: string;
   lastName: string;
@@ -223,10 +232,18 @@ export default function CustomerPass() {
             data-testid="button-add-apple-wallet"
             onClick={async () => {
               setWalletError(null);
+
+              // Apple Wallet passes can only be added from Safari on iOS.
+              // Chrome, Firefox, Edge etc. on iPhone cannot open .pkpass files.
+              if (isIOS() && !isSafari()) {
+                setWalletError(
+                  "Apple Wallet only works in Safari on iPhone. Please open this page in Safari, then tap \"Add to Apple Wallet\"."
+                );
+                return;
+              }
+
               try {
-                // On iOS Safari, navigating directly to a .pkpass URL triggers "Add to Apple Wallet".
-                // Using fetch+blob only downloads the file and never opens Wallet.
-                // We do a quick HEAD check first to catch 501 (not configured) before navigating.
+                // Pre-check: verify the pass can be generated before navigating.
                 const check = await fetch(`/api/wallet/apple/${pass.qrToken}`, { method: "HEAD" });
                 if (check.status === 501) {
                   setWalletError("Apple Wallet is not yet configured on this account. Please contact your gym admin.");
@@ -236,6 +253,8 @@ export default function CustomerPass() {
                   setWalletError("Failed to generate pass. Please try again.");
                   return;
                 }
+                // Navigate directly — iOS Safari intercepts the application/vnd.apple.pkpass
+                // MIME type and shows the native "Add to Wallet" sheet.
                 window.location.href = `/api/wallet/apple/${pass.qrToken}`;
               } catch {
                 setWalletError("Unable to download pass. Please check your connection and try again.");
